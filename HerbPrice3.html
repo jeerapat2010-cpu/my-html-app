@@ -1634,8 +1634,8 @@ html.dark-mode .vp-chips span{background:#1E3A2B; color:#9BE7BE;}
 <!-- Settings / PIN Modal -->
 <script>
 /* ================= DATA LAYER ================= */
-const APP_VERSION = "12.24.0";
-const APP_UPDATED = "1 ธันวาคม 2569 เวลา 15:56 น.";
+const APP_VERSION = "12.25.0";
+const APP_UPDATED = "1 ธันวาคม 2569 เวลา 16:02 น.";
 const DATA_REVISION = "2569-12-01-bangsaothong-v2";
 const SMJ_REVISION = "2569-12-01-smj-fy70-v2";
 const DISTRICTS = ["เมืองสมุทรปราการ","บางบ่อ","บางพลี","พระประแดง","พระสมุทรเจดีย์","บางเสาธง"];
@@ -3637,6 +3637,26 @@ function dtHospSection(rows, g, mean, su, suL, vcol){
 }
 
 /* ===== v12.23.1: ในหน้ารายละเอียดรายการ — ผู้ขายทางเลือกที่ รพ. ยังไม่เคยซื้อ ===== */
+/* ===== v12.25.0: ราคากลางยาสมุนไพร พ.ศ.2567 (ประกาศคณะกรรมการพัฒนาระบบยาแห่งชาติ) — เฉพาะรายการที่ยืนยันจากข่าวประกาศแล้ว 7 รายการ ===== */
+const CENTRAL_PRICES = [
+  {re:/^ขมิ้นชัน\s*500\s*mg/i, p:1.16, u:'แคปซูล', n:'ยาขมิ้นชัน แคปซูล 500 มก.'},
+  {re:/^ขมิ้นชัน\s*250\s*mg/i, p:1.00, u:'แคปซูล', n:'ยาขมิ้นชัน แคปซูล 250 มก.'},
+  {re:/^ฟ้าทะลายโจร\s*500\s*mg/i, p:1.16, u:'แคปซูล', n:'ยาฟ้าทะลายโจร แคปซูล 500 มก.'},
+  {re:/^ฟ้าทะลายโจร\s*250\s*mg/i, p:1.00, u:'แคปซูล', n:'ยาฟ้าทะลายโจร แคปซูล 250 มก.'},
+  {re:/^แก้ไอมะขามป้อม.*120\s*ml.*(สูตร\s*1)/i, p:28, u:'ขวด', n:'ยาแก้ไอมะขามป้อม สูตร 1 ขนาด 120 มล.'},
+  {re:/^(ประคบ\s*\(?แห้ง|ประคบ\s*200|ลูกประคบสมุนไพรแห้ง\s*200)/i, p:70, u:'ลูก', n:'ยาประคบ (แห้ง) 200 กรัม'},
+  {re:/^ไพล\s*ครีม.*30\s*gm/i, p:39.59, u:'หลอด', n:'ครีมไพล 30 กรัม'}
+];
+function centralFor(item){ return CENTRAL_PRICES.find(c=>c.re.test(String(item).trim())) || null; }
+function dtCentralBox(g, rows, suL){
+  const c = centralFor(g.item); if(!c) return '';
+  const above = rows.filter(r=>effPrice(r) > c.p*1.005), below = rows.filter(r=>effPrice(r) <= c.p*1.005);
+  const vsAvg = (g.avg/c.p-1)*100;
+  return `<div class="d-section"><div class="d-section-title">⚖ เทียบราคากลางยาสมุนไพร พ.ศ.2567</div>
+    <div class="dt-alt-sum" style="border-left-color:#2D4A3E">ราคากลาง <b>${c.n}</b> = <b>฿${fmtBaht(c.p)}/${c.u}</b> (ประกาศคณะกรรมการพัฒนาระบบยาแห่งชาติ) · ราคาเฉลี่ยที่ รพ. ซื้อ ฿${fmtBaht(g.avg)} (<b class="${vsAvg>0?'ext-up':'ca-dn'}">${vsAvg>0?'+':''}${vsAvg.toFixed(0)}%</b> จากราคากลาง) ·
+    ซื้อ<b>ไม่เกิน</b>ราคากลาง ${below.length}/${rows.length} แห่ง${above.length?` · <b class="ext-up">สูงกว่าราคากลาง ${above.length} แห่ง</b>: ${above.map(r=>ppE(r.hospital.replace('โรงพยาบาล','รพ.'))+' ฿'+fmtBaht(effPrice(r))).join(', ')}`:''}
+    <br><small>เทียบที่ราคาต่อ${c.u} (ราคากลางไม่รวม VAT) — เฉพาะรายการที่ยืนยันจากข่าวประกาศแล้ว</small></div></div>`;
+}
 function dtAltSection(rows, g, suL){
   const vs = {};
   rows.forEach(r=>{ if(!r.vendor) return; const e=effPrice(r); const o=vs[r.vendor]||(vs[r.vendor]={v:r.vendor,min:e,hs:new Set()}); o.min=Math.min(o.min,e); o.hs.add(r.hospital);
@@ -3762,6 +3782,7 @@ function openDetail(itemName){
       <div class="trend-wrap" style="margin-top:14px;"><div id="trendChartHolder"></div></div>
     </div>`:''}
 
+    ${dtCentralBox(g,rows,suL)}
     ${dtAltSection(rows,g,suL)}
 
     <div class="d-section">
@@ -6336,7 +6357,7 @@ function renderCatExt(){
   if(!records.length){ host.innerHTML=''; return; }
   const qs = extQuotes(), groups = groupByItem(records);
   const names = groups.map(g=>g.item).sort((a,b)=>a.localeCompare(b,'th'));
-  const hints = [['องค์การเภสัชกรรม','ผู้ผลิตภาครัฐ — เอกสารหน่วยงานรัฐระบุว่าผลิตยาแคปซูลสารสกัดขมิ้นชัน'],['เจ้าพระยาอภัยภูเบศร','โรงพยาบาลรัฐที่ผลิตผลิตภัณฑ์สมุนไพรและได้รางวัลผลิตภัณฑ์สมุนไพรคุณภาพ']]
+  const hints = [['องค์การเภสัชกรรม','ผู้ผลิตภาครัฐ — เอกสารหน่วยงานรัฐระบุว่าผลิตยาแคปซูลสารสกัดขมิ้นชัน'],['เจ้าพระยาอภัยภูเบศร','โรงพยาบาลรัฐที่ผลิตผลิตภัณฑ์สมุนไพรและได้รางวัลผลิตภัณฑ์สมุนไพรคุณภาพ'],['อ้วยอันโอสถ','ผู้ผลิตยาสมุนไพร (ระบุมาตรฐาน GMP) เช่น ยาฟ้าทะลายโจร'],['ผลิตภัณฑ์สมุนไพรไทย','บริษัท ผลิตภัณฑ์สมุนไพรไทย จำกัด (ไฟโตแคร์) — ขมิ้นชันแคปซูล 250 มก. ทะเบียนยา G226/53']]
     .filter(h=>!records.some(r=>(r.vendor||'').includes(h[0])));
   host.innerHTML = `<div class="ca-wrap"><details ${qs.length?'open':''}><summary>🌐 ผู้ขายนอกระบบ — บันทึกใบเสนอราคาที่ยังไม่เคยซื้อ เพื่อเทียบกับราคาจังหวัด<span class="ca-sum">${qs.length} ใบเสนอราคา</span></summary>
     ${hints.length?`<div class="ca-note" style="margin:8px 0">💡 แหล่งที่น่าสอบถามราคาเพิ่ม (ยังไม่ใช่ราคา และยังไม่ยืนยันว่ามีรายการที่ต้องการ): ${hints.map(h=>`<b>${ppE(h[0])}</b> — ${ppE(h[1])}`).join(' · ')} · ควรตรวจทะเบียนตำรับยา/GMP ผ่านฐานข้อมูล อย. ก่อนจัดซื้อ</div>`:''}
