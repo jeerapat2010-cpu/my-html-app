@@ -1165,6 +1165,24 @@ tbody tr:last-child td{border-bottom:none;}
   </div>
 </div>
 
+<!-- Merge Items Modal -->
+<div class="overlay" id="mergeOverlay">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-head">
+      <div><h2>🔗 รวมเป็นรายการเดียวกัน</h2><div class="meta" id="mergeMeta">-</div></div>
+      <button class="modal-close" onclick="closeModal('mergeOverlay')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:13px;margin-bottom:10px;">เลือกรายการที่ต้องการรวมเข้าด้วย — ข้อมูลของรายการนี้ทั้งหมดจะถูกเปลี่ยนชื่อไปเป็นรายการที่เลือก (ย้อนกลับได้ที่ประวัติการแก้ไข)</div>
+      <select id="mergeTarget" class="sync-input" style="width:100%"></select>
+      <div style="display:flex; gap:10px; margin-top:18px;">
+        <button class="btn btn-gold" id="btnConfirmMerge">✓ รวมรายการ</button>
+        <button class="btn btn-outline" onclick="closeModal('mergeOverlay')">ยกเลิก</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Import Modal -->
 <div class="overlay" id="importOverlay">
   <div class="modal">
@@ -1220,7 +1238,7 @@ tbody tr:last-child td{border-bottom:none;}
 <!-- Settings / PIN Modal -->
 <script>
 /* ================= DATA LAYER ================= */
-const APP_VERSION = "12.5.0";
+const APP_VERSION = "12.6.0";
 const APP_UPDATED = "1 ธันวาคม 2569 เวลา 09:35 น.";
 const DATA_REVISION = "2569-12-01-bangsaothong-v2";
 const DISTRICTS = ["เมืองสมุทรปราการ","บางบ่อ","บางพลี","พระประแดง","พระสมุทรเจดีย์","บางเสาธง"];
@@ -1410,7 +1428,7 @@ const STORAGE_KEY = "herbPriceCatalog_v1";
 const META_KEY = "herbPriceCatalog_meta_v1";
 
 /* ================= FULL BACKUP / RESTORE ================= */
-const BACKUP_KEYS = ['herbPriceCatalog_v1','herbPriceCatalog_meta_v1','herbPriceCatalog_pin_v1','herbPriceCatalog_auditLog_v1','herbPriceCatalog_darkMode','herbPriceCatalog_fontSize','herbPriceCatalog_itemTags_v1','herbPriceCatalog_dataRev'];
+const BACKUP_KEYS = ['herbPriceCatalog_v1','herbPriceCatalog_meta_v1','herbPriceCatalog_pin_v1','herbPriceCatalog_auditLog_v1','herbPriceCatalog_darkMode','herbPriceCatalog_fontSize','herbPriceCatalog_itemTags_v1','herbPriceCatalog_dataRev','herbPriceCatalog_harmonize'];
 function doFullBackup(){
   const payload = { app:'Price List ยาสมุนไพรสมุทรปราการ', version:APP_VERSION, exportedAt:new Date().toISOString(), data:{} };
   BACKUP_KEYS.forEach(k=>{ const v = localStorage.getItem(k); if(v!==null) payload.data[k] = v; });
@@ -1470,6 +1488,13 @@ function loadData(){
           localStorage.setItem('herbPriceCatalog_dataRev', DATA_REVISION);
           saveData();
           try{ logAudit('อัปเดตข้อมูล รพ.บางเสาธง', `แทนที่ข้อมูล รพ.บางเสาธง ด้วยข้อมูลล่าสุด ${fresh.length} รายการ (v${APP_VERSION})`); }catch(_){}
+        }
+      }catch(_){}
+      try{
+        if(localStorage.getItem('herbPriceCatalog_harmonize') !== 'v1'){
+          const done = harmonizeHospital('รพ.บางเสาธง');
+          localStorage.setItem('herbPriceCatalog_harmonize','v1');
+          if(done.length){ saveData(); try{ logAudit('รวมรายการชื่อซ้ำ รพ.บางเสาธง', done.join(' | ')); }catch(_){} }
         }
       }catch(_){}
       return;
@@ -1887,6 +1912,54 @@ function carryHistory(oldRecs, newRecs, noteText){
     if(hist.length) n.history = hist;
   });
   return newRecs;
+}
+
+/* ===== จับคู่/รวมรายการชื่อต่างกันที่เป็นยาตัวเดียวกัน (v12.6) ===== */
+function formSig(str){
+  const t = String(str||'').toLowerCase();
+  if(/ชง|ชา|tea|sac/.test(t)) return 'tea';
+  if(/แคป|cap/.test(t)) return 'cap';
+  if(/ครีม|cream|หลอด|tube|เจล|gel/.test(t)) return 'cream';
+  if(/เม็ด|tab/.test(t)) return 'tab';
+  if(/น้ำ|syrup|ml|ขวด/.test(t)) return 'liq';
+  return '';
+}
+function nameNums(str){
+  return (String(str||'').replace(/\([^)]*สูตร[^)]*\)/g,'').match(/\d+(?:\.\d+)?/g)||[]).map(Number).sort((a,b)=>a-b).join(',');
+}
+function sameDrugName(a, b){
+  if(a===b) return true;
+  const ka = normKey(a), kb = normKey(b);
+  if(!ka || ka!==kb) return false;
+  const fa = formSig(a), fb = formSig(b);
+  if(fa && fb && fa!==fb) return false;
+  return nameNums(a)===nameNums(b);
+}
+// หาชื่อรายการ "มาตรฐาน" จากรพ.อื่น (ใช้ชื่อที่มี รพ.ซื้อมากที่สุด)
+function findCanonicalItem(name, recs, excludeHospital){
+  const cnt = {};
+  recs.forEach(r=>{ if(r.hospital!==excludeHospital) cnt[r.item]=(cnt[r.item]||0)+1; });
+  const cands = Object.keys(cnt).filter(n=>sameDrugName(name,n)).sort((x,y)=>cnt[y]-cnt[x]);
+  return cands[0] || null;
+}
+function harmonizeHospital(hospital){
+  const renamed = [];
+  const names = [...new Set(records.filter(r=>r.hospital===hospital).map(r=>r.item))];
+  names.forEach(n=>{
+    const canon = findCanonicalItem(n, records, hospital);
+    if(canon && canon!==n){
+      const catRef = records.find(r=>r.item===canon && r.hospital!==hospital);
+      records.forEach(r=>{ if(r.hospital===hospital && r.item===n){ r.item = canon; if(catRef && catRef.category) r.category = catRef.category; } });
+      renamed.push(`${n} → ${canon}`);
+    }
+  });
+  return renamed;
+}
+function mergeItems(fromItem, toItem){
+  records.forEach(r=>{ if(r.item===fromItem) r.item = toItem; });
+  const tg = loadItemTags(); const u = new Set([...(tg[fromItem]||[]), ...(tg[toItem]||[])]);
+  delete tg[fromItem]; if(u.size) tg[toItem] = [...u];
+  try{ localStorage.setItem(TAG_KEY, JSON.stringify(tg)); }catch(e){}
 }
 
 function spreadTag(spread){
@@ -2434,6 +2507,34 @@ document.getElementById('btnSaveEditRecord').addEventListener('click', ()=>{
   if(editingReturnItem) openDetail(editingReturnItem);
 });
 
+let mergingFrom = null;
+function openMerge(itemName){
+  mergingFrom = itemName;
+  const others = [...new Set(records.map(r=>r.item))].filter(n=>n!==itemName);
+  const sug = others.filter(n=>normKey(n)===normKey(itemName));
+  const rest = others.filter(n=>!sug.includes(n)).sort((a,b)=>a.localeCompare(b,'th'));
+  const cnt = n=>new Set(records.filter(r=>r.item===n).map(r=>r.hospital)).size;
+  const opt = n=>`<option value="${n.replace(/"/g,'&quot;')}">${n} (${cnt(n)} รพ.)</option>`;
+  document.getElementById('mergeMeta').textContent = `${itemName} (${cnt(itemName)} รพ.)`;
+  document.getElementById('mergeTarget').innerHTML = (sug.length?`<optgroup label="★ ชื่อใกล้เคียง (แนะนำ)">${sug.map(opt).join('')}</optgroup>`:'') + `<optgroup label="รายการทั้งหมด">${rest.map(opt).join('')}</optgroup>`;
+  document.getElementById('mergeOverlay').classList.add('show');
+}
+document.getElementById('btnConfirmMerge').addEventListener('click', ()=>{
+  const to = document.getElementById('mergeTarget').value;
+  if(!mergingFrom || !to || to===mergingFrom) return;
+  requirePin(()=>{
+    const hasDup = records.filter(r=>r.item===mergingFrom).some(a=>records.some(b=>b.item===to && b.hospital===a.hospital));
+    if(hasDup && !confirm('มีหน่วยบริการที่มีทั้งสองรายการอยู่แล้ว หลังรวมจะมีราคาซ้ำใน รพ.เดียวกัน (ลบแถวที่ไม่ใช้ภายหลังได้) — ดำเนินการต่อ?')) return;
+    const beforeSnapshot = JSON.parse(JSON.stringify(records));
+    const n = records.filter(r=>r.item===mergingFrom).length;
+    mergeItems(mergingFrom, to);
+    saveData();
+    logAudit('รวมรายการ', `รวม "${mergingFrom}" (${n} แถว) เข้ากับ "${to}"`, beforeSnapshot);
+    closeModal('mergeOverlay'); closeModal('detailOverlay');
+    render(); openDetail(to);
+  });
+});
+
 function openDetail(itemName){
   const rows = records.filter(r=>r.item===itemName).sort((a,b)=>effPrice(a)-effPrice(b));
   const g = groupByItem(rows)[0];
@@ -2483,7 +2584,7 @@ function openDetail(itemName){
   const basisNote = su ? `<div style="font-size:11.5px;color:var(--gold);font-weight:600;margin-bottom:12px;">📌 การวิเคราะห์นี้เทียบที่<b>ราคาต่อหน่วยย่อยสุด</b> เพื่อความเป็นธรรม เนื่องจากขนาดบรรจุแต่ละแพ็กต่างกัน (ราคาต่อแพ็กแสดงกำกับไว้ด้วย)</div>` : '';
 
   const curTags = getItemTags(itemName);
-  const tagBox = `<div class="tag-box no-print"><b>🏷 ป้ายกำกับรายการ:</b>${TAG_DEFS.map(t=>`<label><input type="checkbox" class="item-tag-cb" data-tag="${t.key}" ${curTags.includes(t.key)?'checked':''}> ${t.label}</label>`).join('')}</div>`;
+  const tagBox = `<div class="tag-box no-print"><b>🏷 ป้ายกำกับรายการ:</b>${TAG_DEFS.map(t=>`<label><input type="checkbox" class="item-tag-cb" data-tag="${t.key}" ${curTags.includes(t.key)?'checked':''}> ${t.label}</label>`).join('')}<button class="btn btn-outline btn-sm" id="btnOpenMerge" style="margin-left:auto">🔗 รวมกับรายการอื่น</button></div>`;
   body.innerHTML = `
     ${tagBox}
     ${basisNote}
@@ -2576,6 +2677,8 @@ function openDetail(itemName){
   `;
   document.getElementById('detailOverlay').classList.add('show');
   if(vendorRows.length) renderVendorChart(rows);
+  const mb = body.querySelector('#btnOpenMerge');
+  if(mb) mb.addEventListener('click', ()=>openMerge(itemName));
   body.querySelectorAll('.item-tag-cb').forEach(cb=>{
     cb.addEventListener('change', ()=>{ setItemTag(itemName, cb.dataset.tag, cb.checked); render(); });
   });
@@ -3205,10 +3308,13 @@ function parseInstituteForm(sheet){
     let vendor = String(a[c.maker]||'').trim();
     const kv = knownVendors.find(v=>vendKey(v) && vendKey(v)===vendKey(vendor));
     if(kv) vendor = kv;
-    const itemName = ex ? ex.item : (name + (sVal!=='' && sVal!=null ? ` ${sVal}${sUnit?' '+sUnit:''}` : ''));
+    const rawName = name + (sVal!=='' && sVal!=null ? ` ${sVal}${sUnit?' '+sUnit:''}` : '');
+    const canon = ex ? null : findCanonicalItem(rawName, records, '');
+    const canonRec = canon ? records.find(r=>r.item===canon) : null;
+    const itemName = ex ? ex.item : (canon || rawName);
     rows.push({
       'รายการ': itemName,
-      'รูปแบบยา': ex ? ex.category : String(a[c.form]||'').trim(),
+      'รูปแบบยา': ex ? ex.category : (canonRec ? canonRec.category : String(a[c.form]||'').trim()),
       'ชื่อบริษัท/หน่วยงาน ผู้ขาย': vendor,
       'หน่วยที่จำหน่าย': unit,
       'ราคาต่อหน่วยจำหน่าย รวม Vat 7%': price,
