@@ -1148,6 +1148,10 @@ html.dark-mode .vp-chips span{background:#1E3A2B; color:#9BE7BE;}
 .dt-alt td.opp{background:#fff4d6;color:#6b4a00;font-weight:700}
 .dt-alt td.no{color:#8AA697}
 .dt-alt-note{font-size:11px;color:#5F7E6D;margin-top:6px}
+.ext-form{display:grid;grid-template-columns:1.3fr 1.5fr .9fr 1.3fr auto;gap:6px;margin:10px 0}
+.ext-form input{padding:7px 9px;border:1px solid var(--line);border-radius:6px;font-family:inherit;font-size:13px;min-width:0}
+.ext-up{color:#a02020;font-weight:700}.ext-del{border:none;background:none;cursor:pointer;font-size:15px}
+@media(max-width:800px){.ext-form{grid-template-columns:1fr 1fr}}
 </style>
 <!-- TTM-GA4-APP START -->
 <script>
@@ -1303,6 +1307,7 @@ html.dark-mode .vp-chips span{background:#1E3A2B; color:#9BE7BE;}
     <div id="t10Strip"></div>
     <div id="content"></div>
     <div id="catAlt" class="no-print"></div>
+    <div id="catExt" class="no-print"></div>
   </div>
 
   <!-- ============ ANALYTICS PAGE ============ -->
@@ -1629,8 +1634,8 @@ html.dark-mode .vp-chips span{background:#1E3A2B; color:#9BE7BE;}
 <!-- Settings / PIN Modal -->
 <script>
 /* ================= DATA LAYER ================= */
-const APP_VERSION = "12.23.1";
-const APP_UPDATED = "1 ธันวาคม 2569 เวลา 15:44 น.";
+const APP_VERSION = "12.24.0";
+const APP_UPDATED = "1 ธันวาคม 2569 เวลา 15:56 น.";
 const DATA_REVISION = "2569-12-01-bangsaothong-v2";
 const SMJ_REVISION = "2569-12-01-smj-fy70-v2";
 const DISTRICTS = ["เมืองสมุทรปราการ","บางบ่อ","บางพลี","พระประแดง","พระสมุทรเจดีย์","บางเสาธง"];
@@ -3648,7 +3653,7 @@ function dtAltSection(rows, g, suL){
       return `<tr><td>${ppE(h.replace('โรงพยาบาล','รพ.'))}<small>฿${fmtBaht(e)}</small></td>${vend.map(v=>{
         const bought=v.hs.has(h), isCur=v.v===cur, o=oppBy[h]; const best = o && o.alt.v===v.v;
         return `<td class="${isCur?'cur':bought?'was':best?'opp':'no'}">${isCur?'✔ ซื้ออยู่':bought?'เคยซื้อ':best?`⭐ ลองได้ −${o.pct.toFixed(0)}%`:`ยังไม่เคย${v.min<e?` <small>฿${fmtBaht(v.min)} ถูกกว่า</small>`:''}`}</td>`; }).join('')}</tr>`; }).join('')}</tbody></table></div>
-    <div class="dt-alt-note">✔ ซื้ออยู่ · เคยซื้อ (อดีต) · ⭐ ผู้ขายที่ยังไม่เคยซื้อและถูกกว่ามากสุด · ควรตรวจขนาดบรรจุ มาตรฐาน GMP/ทะเบียนยา และความพร้อมส่งก่อนเปลี่ยน</div></div>`;
+    <div class="dt-alt-note">✔ ซื้ออยู่ · เคยซื้อ (อดีต) · ⭐ ผู้ขายที่ยังไม่เคยซื้อและถูกกว่ามากสุด · ควรตรวจขนาดบรรจุ มาตรฐาน GMP/ทะเบียนยา และความพร้อมส่งก่อนเปลี่ยน</div>${extQuotesHtml(g.item)}</div>`;
 }
 function openDetail(itemName){
   const rows = records.filter(r=>r.item===itemName).sort((a,b)=>effPrice(a)-effPrice(b));
@@ -6309,6 +6314,48 @@ function renderCatAlt(){
 }
 (function(){ const c=document.getElementById('content'); if(!c) return; let t=null;
   new MutationObserver(()=>{ clearTimeout(t); t=setTimeout(()=>{ try{ renderCatAlt(); }catch(_){} },60); }).observe(c,{childList:true}); })();
+
+
+/* ===== v12.24.0: ผู้ขายนอกระบบ / ใบเสนอราคาที่ยังไม่เคยซื้อ (บันทึกเอง) ===== */
+const EXTQ_KEY = 'herbPriceCatalog_extQuotes';
+function extQuotes(){ try{ return JSON.parse(localStorage.getItem(EXTQ_KEY)||'[]'); }catch(_){ return []; } }
+function extSave(a){ try{ localStorage.setItem(EXTQ_KEY, JSON.stringify(a)); }catch(_){} }
+function extStats(q, groups){
+  const g = (groups||groupByItem(records)).find(x=>x.item===q.item); if(!g) return null;
+  const p = +q.price, more = g.rows.filter(r=>effPrice(r) > p*1.03);
+  return {g, vsAvg:(p/g.avg-1)*100, vsMin:g.min>0?(p/g.min-1)*100:0, n:more.length, total:g.rows.length,
+    saveAvg: more.length ? more.reduce((a,r)=>a+(effPrice(r)-p)/effPrice(r)*100,0)/more.length : 0};
+}
+function extQuotesHtml(item){
+  const qs = extQuotes().filter(q=>q.item===item); if(!qs.length) return '';
+  const groups = groupByItem(records);
+  return `<div class="dt-alt-sum" style="margin-top:8px;border-left-color:#6B8E9E;background:rgba(107,142,158,.12)">🌐 <b>ใบเสนอราคานอกระบบที่บันทึกไว้:</b> ${qs.map(q=>{ const st=extStats(q,groups); return `${ppE(q.vendor)} ฿${fmtBaht(+q.price)}/หน่วยย่อย${st?` (${st.vsAvg>0?'+':''}${st.vsAvg.toFixed(0)}% จากเฉลี่ย · รพ.ที่จ่ายแพงกว่า ${st.n}/${st.total} แห่ง)`:''}${q.date?' · '+ppE(q.date):''}`; }).join(' | ')}</div>`;
+}
+function renderCatExt(){
+  const host = document.getElementById('catExt'); if(!host) return;
+  if(!records.length){ host.innerHTML=''; return; }
+  const qs = extQuotes(), groups = groupByItem(records);
+  const names = groups.map(g=>g.item).sort((a,b)=>a.localeCompare(b,'th'));
+  const hints = [['องค์การเภสัชกรรม','ผู้ผลิตภาครัฐ — เอกสารหน่วยงานรัฐระบุว่าผลิตยาแคปซูลสารสกัดขมิ้นชัน'],['เจ้าพระยาอภัยภูเบศร','โรงพยาบาลรัฐที่ผลิตผลิตภัณฑ์สมุนไพรและได้รางวัลผลิตภัณฑ์สมุนไพรคุณภาพ']]
+    .filter(h=>!records.some(r=>(r.vendor||'').includes(h[0])));
+  host.innerHTML = `<div class="ca-wrap"><details ${qs.length?'open':''}><summary>🌐 ผู้ขายนอกระบบ — บันทึกใบเสนอราคาที่ยังไม่เคยซื้อ เพื่อเทียบกับราคาจังหวัด<span class="ca-sum">${qs.length} ใบเสนอราคา</span></summary>
+    ${hints.length?`<div class="ca-note" style="margin:8px 0">💡 แหล่งที่น่าสอบถามราคาเพิ่ม (ยังไม่ใช่ราคา และยังไม่ยืนยันว่ามีรายการที่ต้องการ): ${hints.map(h=>`<b>${ppE(h[0])}</b> — ${ppE(h[1])}`).join(' · ')} · ควรตรวจทะเบียนตำรับยา/GMP ผ่านฐานข้อมูล อย. ก่อนจัดซื้อ</div>`:''}
+    <form class="ext-form" id="extForm"><input name="vendor" placeholder="ชื่อบริษัท/ผู้ผลิต" required><input name="item" list="extItems" placeholder="รายการยา (เลือกจากแคตตาล็อก)" required><datalist id="extItems">${names.map(n=>`<option value="${ppE(n)}">`).join('')}</datalist><input name="price" type="number" step="0.0001" min="0" placeholder="ราคาต่อหน่วยย่อย ฿" required><input name="note" placeholder="หมายเหตุ/ช่องทางติดต่อ/เงื่อนไข"><button class="btn btn-sm" type="submit">＋ บันทึก</button></form>
+    ${qs.length?`<div class="ca-scroll"><table class="ca-tbl"><thead><tr><th>ผู้ขาย</th><th>รายการ</th><th>ราคา/หน่วยย่อย</th><th>เทียบจังหวัด</th><th>โอกาสประหยัด</th><th></th></tr></thead><tbody>
+      ${qs.map(q=>{ const st=extStats(q,groups); return `<tr><td>${ppE(q.vendor)}<small>${ppE(q.note||'')}${q.date?' · '+ppE(q.date):''}</small></td><td>${ppE(q.item)}</td><td>฿${fmtBaht(+q.price)}</td>
+        <td>${st?`<span class="${st.vsAvg>0?'ext-up':'ca-dn'}">${st.vsAvg>0?'+':''}${st.vsAvg.toFixed(0)}% จากเฉลี่ย</span><small>ต่ำสุดจังหวัด ฿${fmtBaht(st.g.min)} (${st.vsMin>0?'+':''}${st.vsMin.toFixed(0)}%)</small>`:'<small>ไม่พบรายการในแคตตาล็อก</small>'}</td>
+        <td>${st?(st.n?`<span class="ca-dn">${st.n}/${st.total} รพ.</span><small>จ่ายแพงกว่า เฉลี่ยลดได้ ${st.saveAvg.toFixed(0)}%</small>`:'<small>ไม่ถูกกว่าราคาที่ รพ.ซื้ออยู่</small>'):''}</td>
+        <td><button class="ext-del" data-id="${q.id}" title="ลบ">🗑</button></td></tr>`; }).join('')}</tbody></table></div>`:'<div class="ca-note">ยังไม่มีใบเสนอราคา — กรอกฟอร์มด้านบนเพื่อเริ่มบันทึก</div>'}
+    <div class="ca-note">ข้อมูลนี้เก็บในเครื่องนี้ ไม่ปะปนกับราคาที่ รพ. ส่ง และไม่ถูกนำไปคำนวณสถิติ/ค่าเฉลี่ยของแคตตาล็อก</div></details></div>`;
+  host.querySelector('#extForm').addEventListener('submit',ev=>{ ev.preventDefault();
+    const f=new FormData(ev.target), item=String(f.get('item')).trim();
+    if(!names.includes(item)){ alert('กรุณาเลือกชื่อรายการจากรายการในแคตตาล็อก'); return; }
+    requirePin(()=>{ const a=extQuotes(); a.push({id:Date.now(), vendor:String(f.get('vendor')).trim(), item, price:+f.get('price'), note:String(f.get('note')||'').trim(), date:todayStr()}); extSave(a); try{ logAudit('บันทึกใบเสนอราคานอกระบบ', `${f.get('vendor')} · ${item} · ฿${f.get('price')}`); }catch(_){} renderCatExt(); });
+  });
+  host.querySelectorAll('.ext-del').forEach(b=>b.addEventListener('click',()=>requirePin(()=>{ extSave(extQuotes().filter(q=>String(q.id)!==b.dataset.id)); renderCatExt(); })));
+}
+(function(){ const c=document.getElementById('content'); if(!c) return; let t=null;
+  new MutationObserver(()=>{ clearTimeout(t); t=setTimeout(()=>{ try{ renderCatExt(); }catch(_){} },80); }).observe(c,{childList:true}); })();
 
 /* ================= INIT ================= */
 loadData();
