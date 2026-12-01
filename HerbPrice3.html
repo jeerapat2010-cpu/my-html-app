@@ -1285,8 +1285,8 @@ tbody tr:last-child td{border-bottom:none;}
 <!-- Settings / PIN Modal -->
 <script>
 /* ================= DATA LAYER ================= */
-const APP_VERSION = "12.9.2";
-const APP_UPDATED = "1 ธันวาคม 2569 เวลา 10:05 น.";
+const APP_VERSION = "12.10.0";
+const APP_UPDATED = "1 ธันวาคม 2569 เวลา 10:12 น.";
 const DATA_REVISION = "2569-12-01-bangsaothong-v2";
 const DISTRICTS = ["เมืองสมุทรปราการ","บางบ่อ","บางพลี","พระประแดง","พระสมุทรเจดีย์","บางเสาธง"];
 const VENDOR_INFO = [
@@ -1521,7 +1521,63 @@ const EMBEDDED_DATA = [{"id": 1720300000001, "item": "กระเจี๊ย�
 
 let records = []; // {id, item, category(รูปแบบยา), vendor(ชื่อบริษัท/หน่วยงาน ผู้ขาย), unit, district, hospital(ผู้จัดซื้อ), price, subUnitPrice, remark}
 
-function loadData(){
+
+/* ===== รวมชื่อผู้ผลิต/ผู้ขายที่เขียนต่างกัน ให้เป็นชื่อทางการ (ชื่อเต็ม) ชื่อเดียว ===== */
+function vendorFormal(n){
+  let t = String(n||'').replace(/\s+/g,' ').trim();
+  t = t.replace(/^โรวพยาบาล/,'โรงพยาบาล').replace(/^รพ\.?\s*/,'โรงพยาบาล').replace(/^(บจก\.?|บ\.)\s*/,'บริษัท ');
+  t = t.replace(/\s*\(\s*/g,' (').replace(/\s*\)\s*/g,') ').replace(/\s+/g,' ').trim();
+  t = t.replace(/^(โรงพยาบาล|บริษัท|มูลนิธิโรงพยาบาล)(?=[^\s])/,'$1 ').replace(/^(โรงพยาบาล|บริษัท) (?=มูลนิธิ)/,'');
+  return t.replace(/^โรงพยาบาล /,'โรงพยาบาล').replace(/^มูลนิธิโรงพยาบาล /,'มูลนิธิโรงพยาบาล');
+}
+function vendorCore(n){
+  return String(n||'').toLowerCase()
+    .replace(/[็-๎]/g,'')
+    .replace(/โรวพยาบาล|โรงพยาบาล|รพ\.?|มูลนิธิ|บริษัท|บจก\.?|บ\.|หจก\.?|ห้างหุ้นส่วนจำกัด|จำกัด\s*\(?มหาชน\)?|จำกัด|co\.?\s*,?\s*ltd\.?|limited|ltd\.?|company/g,'')
+    .replace(/[^a-z0-9฀-๿]/g,'');
+}
+function _ed1(a,b){ // ต่างกันไม่เกิน 1 ตัวอักษร
+  if(a===b) return true; if(Math.abs(a.length-b.length)>1) return false;
+  let i=0; while(i<a.length&&i<b.length&&a[i]===b[i]) i++;
+  if(a.length===b.length) return a.slice(i+1)===b.slice(i+1);
+  return a.length>b.length ? a.slice(i+1)===b.slice(i) : b.slice(i+1)===a.slice(i);
+}
+function buildVendorCanon(names){
+  const uniq = [...new Set(names.map(x=>String(x||'').trim()).filter(Boolean))];
+  const cl = []; // {core, members:[], }
+  uniq.forEach(n=>{
+    const core = vendorCore(n);
+    let c = core.length>=3 ? cl.find(x=>x.core===core || (core.length>=6 && x.core.length>=6 && _ed1(x.core,core))) : null;
+    if(!c){ c={core,members:[]}; cl.push(c); }
+    c.members.push(n);
+  });
+  const map = {};
+  cl.forEach(c=>{
+    const best = c.members.map(vendorFormal).sort((a,b)=>b.length-a.length)[0];
+    c.members.forEach(m=>{ map[m]=best; });
+  });
+  return map;
+}
+function canonicalizeVendors(recs){
+  const names = [];
+  recs.forEach(r=>{ if(r.vendor) names.push(r.vendor); (r.history||[]).forEach(h=>{ if(h.vendor) names.push(h.vendor); }); });
+  VENDOR_INFO.forEach(v=>names.push(v.name));
+  const map = buildVendorCanon(names);
+  let n = 0; const changes = {};
+  const fix = o=>{ if(o.vendor && map[o.vendor] && map[o.vendor]!==o.vendor){ changes[o.vendor]=map[o.vendor]; o.vendor=map[o.vendor]; n++; } };
+  recs.forEach(r=>{ fix(r); (r.history||[]).forEach(fix); });
+  // ชื่อบริษัทในหน้า "ข้อมูลบริษัท": ใช้ชื่อทางการ และรวมรายการซ้ำ
+  const seen = {};
+  for(let i=0;i<VENDOR_INFO.length;i++){
+    const v = VENDOR_INFO[i]; v.name = map[v.name] || v.name;
+    if(seen[v.name]){ const k=seen[v.name]; ['address','phone','website','catalogUrl'].forEach(f=>{ if(!k[f]&&v[f]) k[f]=v[f]; }); if(k.lat==null&&v.lat!=null){k.lat=v.lat;k.lng=v.lng;} VENDOR_INFO.splice(i--,1); }
+    else seen[v.name]=v;
+  }
+  return {count:n, changes};
+}
+
+function loadData(){loadData0(); try{ const x=canonicalizeVendors(records); if(x.count){ saveData(); try{ logAudit("รวมชื่อผู้ผลิต/ผู้ขายเป็นชื่อทางการ", Object.keys(x.changes).map(k=>k+" → "+x.changes[k]).join(" | ")); }catch(_){} } }catch(e){ console.warn(e); } }
+function loadData0(){
   try{
     const raw = localStorage.getItem(STORAGE_KEY);
     if(raw){
@@ -1573,6 +1629,7 @@ function loadData(){
 }
 function saveData(){
   if(masterRecords) return; // โหมดดูย้อนหลัง = อ่านอย่างเดียว
+  try{ canonicalizeVendors(records); }catch(_){}
   try{
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
     localStorage.setItem(META_KEY, JSON.stringify({lastUpdated: new Date().toISOString()}));
