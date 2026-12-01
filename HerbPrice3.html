@@ -1063,6 +1063,15 @@ html.dark-mode .vp-chips span{background:#1E3A2B; color:#9BE7BE;}
 .hc .adj-note,.hc .remark-note{font-size:11.5px}.hc-hist summary{cursor:pointer;color:#7a5a00;font-weight:600}
 @media(max-width:600px){.hc-grid{grid-template-columns:1fr}}
 @media print{.hc-hist{display:block}.hc-hist>*{display:block}}
+.sent-panel{margin:10px 0;background:var(--parchment);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.sent-panel summary{cursor:pointer;font-weight:600;font-size:13.5px}
+.sent-grid{display:grid;grid-template-columns:minmax(150px,1.4fr) 1fr 1fr;gap:6px 8px;margin-top:8px;align-items:center}
+.sent-h{font-size:11.5px;font-weight:700;color:#5F7E6D}.sent-h.c{text-align:center}
+.sent-n{font-size:13px;font-weight:600}
+.sent-c{display:flex;align-items:center;justify-content:center;gap:6px;padding:5px 8px;border-radius:99px;font-size:12px;cursor:pointer;border:1px solid var(--line)}
+.sent-c.on{background:#d4efd9;color:#1b6b3a;font-weight:700}.sent-c.off{background:#fdecc8;color:#8a5a00}
+.sent-c small{opacity:.7}
+.sent-note{font-size:10.5px;color:#5F7E6D;margin-top:8px}
 </style>
 <!-- TTM-GA4-APP START -->
 <script>
@@ -1540,8 +1549,8 @@ html.dark-mode .vp-chips span{background:#1E3A2B; color:#9BE7BE;}
 <!-- Settings / PIN Modal -->
 <script>
 /* ================= DATA LAYER ================= */
-const APP_VERSION = "12.18.0";
-const APP_UPDATED = "1 ธันวาคม 2569 เวลา 15:10 น.";
+const APP_VERSION = "12.19.0";
+const APP_UPDATED = "1 ธันวาคม 2569 เวลา 15:20 น.";
 const DATA_REVISION = "2569-12-01-bangsaothong-v2";
 const SMJ_REVISION = "2569-12-01-smj-fy70-v2";
 const DISTRICTS = ["เมืองสมุทรปราการ","บางบ่อ","บางพลี","พระประแดง","พระสมุทรเจดีย์","บางเสาธง"];
@@ -2835,6 +2844,35 @@ function filteredRecords(){
   });
 }
 
+/* ===== v12.19.0: เช็กลิสต์การส่งข้อมูลของ รพ. ปีงบ 69/70 ===== */
+function sentFlags(){ try{ return JSON.parse(localStorage.getItem('herbPriceCatalog_sentFlags')||'{}'); }catch(_){ return {}; } }
+function sentAuto(hosp, fy){
+  return records.some(r=>r.hospital===hosp && entriesOf(r).some(e=>yearOfEntry(e.purchased)===fy));
+}
+function sentState(hosp, fy){
+  const f = sentFlags(); const v = f[hosp+'|'+fy];
+  return v===undefined ? {on:sentAuto(hosp,fy), manual:false} : {on:!!v, manual:true};
+}
+function renderSentPanel(){
+  const strip = document.getElementById('statsStrip'); if(!strip) return;
+  let el = document.getElementById('sentPanel');
+  if(!el){ el = document.createElement('div'); el.id='sentPanel'; el.className='sent-panel no-print'; strip.insertAdjacentElement('afterend', el); }
+  const hosps = [...new Set(records.map(r=>r.hospital))].sort((a,b)=>a.localeCompare(b,'th'));
+  const FY = [69,70];
+  const cnt = FY.map(fy=>hosps.filter(h=>sentState(h,fy).on).length);
+  el.innerHTML = `<details open><summary>📬 ติดตามการส่งข้อมูลราคาจาก รพ. — ปีงบ 69: <b>${cnt[0]}/${hosps.length}</b> แห่ง · ปีงบ 70: <b>${cnt[1]}/${hosps.length}</b> แห่ง</summary>
+    <div class="sent-grid">
+      <div class="sent-h">หน่วยบริการ</div>${FY.map(fy=>`<div class="sent-h c">ปีงบ ${fy}</div>`).join('')}
+      ${hosps.map(h=>`<div class="sent-n">${h}</div>${FY.map(fy=>{ const s=sentState(h,fy); return `<label class="sent-c ${s.on?'on':'off'}"><input type="checkbox" data-h="${h.replace(/"/g,'&quot;')}" data-fy="${fy}" ${s.on?'checked':''}> ${s.on?'ส่งแล้ว':'ยังไม่ส่ง'}${s.manual?'<small title="ติ๊กด้วยมือ">✎</small>':(s.on?'<small title="ตรวจพบข้อมูลของปีนี้ในระบบ">⚙</small>':'')}</label>`; }).join('')}`).join('')}
+    </div>
+    <div class="sent-note">⚙ = ระบบตรวจพบข้อมูลของปีงบนั้นให้อัตโนมัติ · ✎ = ติ๊กเอง (ติ๊กเพื่อยืนยันว่าส่งแล้ว/ยกเลิกได้) · เก็บในเครื่องนี้</div></details>`;
+  el.querySelectorAll('input[type=checkbox]').forEach(cb=>cb.addEventListener('change',()=>{
+    const f=sentFlags(); f[cb.dataset.h+'|'+cb.dataset.fy]=cb.checked;
+    try{ localStorage.setItem('herbPriceCatalog_sentFlags', JSON.stringify(f)); }catch(_){}
+    renderSentPanel();
+  }));
+}
+
 /* ================= RENDER ================= */
 function renderStats(){
   const list = records;
@@ -2850,6 +2888,7 @@ function renderStats(){
     <div class="stat"><div class="num" data-count-to="${totalAvg}" data-fmt="baht">฿0.00</div><div class="lbl">ราคาเฉลี่ยรวมทุกรายการ</div></div>
   `;
   animateStatCounters(el);
+  try{ renderSentPanel(); }catch(_){}
 }
 function animateStatCounters(container){
   const els = container.querySelectorAll('[data-count-to]');
