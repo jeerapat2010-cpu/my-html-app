@@ -1671,8 +1671,8 @@ html.dark-mode .dl .px{color:#9DB8A8}
 <!-- Settings / PIN Modal -->
 <script>
 /* ================= DATA LAYER ================= */
-const APP_VERSION = "12.26.1";
-const APP_UPDATED = "2 ธันวาคม 2569 เวลา 15:56 น.";
+const APP_VERSION = "12.26.2";
+const APP_UPDATED = "2 ธันวาคม 2569 เวลา 16:00 น.";
 const DATA_REVISION = "2569-12-01-bangsaothong-v2";
 const SMJ_REVISION = "2569-12-01-smj-fy70-v2";
 const DISTRICTS = ["เมืองสมุทรปราการ","บางบ่อ","บางพลี","พระประแดง","พระสมุทรเจดีย์","บางเสาธง"];
@@ -5399,6 +5399,7 @@ function renderT10Analytics(body){
 
 /* ===== v12.26: รายการยาที่ใช้ รายโรงพยาบาล — ตารางเช็กลิสต์ เรียง ก–ฮ ===== */
 const DL = {fy:70, q:'', mode:'all'};
+const DL_ORDER = ['โรงพยาบาลสมุทรปราการ','โรงพยาบาลบางบ่อ','โรงพยาบาลบางพลี','โรงพยาบาลบางจาก','โรงพยาบาลพระสมุทรเจดีย์','โรงพยาบาลบางเสาธง']; // ลำดับคอลัมน์ตามที่พี่จีกำหนด
 const DL_STRIP = /^(ยา|ชง|ครีม|เจล|น้ำมัน|ลูก|สารสกัด|สเปรย์|กลีเซอรีน|ผง)(?=[ก-๙])/;
 function dlKey(n){ let t = String(n||'').trim().replace(/^[\s(]+/,''); t = t.replace(DL_STRIP,''); return t.replace(/^[เแโใไ]/,''); }
 function dlLetter(n){ const m = /[ก-ฮ]/.exec(dlKey(n).charAt(0)); return m ? m[0] : '#'; }
@@ -5408,7 +5409,7 @@ function dlUse(h, item, fy){
   return best;
 }
 function dlModel(){
-  const fy = DL.fy, H = MAIN_HOSPS.slice();
+  const fy = DL.fy, H = DL_ORDER.slice();
   const items = [...new Set(records.map(r=>r.item))];
   const rows = items.map(it=>{
     const cells = H.map(h=>dlUse(h,it,fy));
@@ -5421,10 +5422,11 @@ function dlModel(){
 }
 function dlFiltered(M){
   const q = DL.q.trim().toLowerCase();
-  return M.rows.filter(r=>(!q || r.item.toLowerCase().includes(q)) && (DL.mode==='all' || (DL.mode==='multi' && r.n>=2) || (DL.mode==='one' && r.n===1) || (DL.mode==='every' && r.n===M.sent.filter(Boolean).length && r.n>0)));
+  return M.rows.filter(r=>(!q || r.item.toLowerCase().includes(q)) && (DL.mode==='all' || (DL.mode==='multi' && r.n>=2) || (DL.mode==='one' && r.n===1) || (DL.mode==='every' && r.n===M.sent.filter(Boolean).length && r.n>0) || (DL.mode==='t10' && t10Is(r.item))));
 }
 function renderDrugList(){
   const host = document.getElementById('druglistBody'); if(!host) return;
+  if(!T10) t10Build();
   const M = dlModel(), L = dlFiltered(M), H = M.H;
   const tot = H.map((h,i)=>M.rows.filter(r=>r.cells[i]).length);
   const nSent = M.sent.filter(Boolean).length;
@@ -5433,7 +5435,7 @@ function renderDrugList(){
   let body='', last='';
   L.forEach(r=>{
     if(r.letter!==last){ last=r.letter; body+=`<tr class="lt"><td colspan="${H.length+2}">${r.letter==='#'?'อื่นๆ':'หมวด '+r.letter}</td></tr>`; }
-    body+=`<tr><td class="nm"><a data-it="${r.item.replace(/"/g,'&quot;')}">${r.item}</a></td>${r.cells.map((c,i)=>{
+    body+=`<tr><td class="nm"><a data-it="${r.item.replace(/"/g,'&quot;')}">${r.item}</a>${t10Badge(r.item)}</td>${r.cells.map((c,i)=>{
       if(c) return `<td title="${H[i]} · ${r.item}&#10;฿${fmtBaht(c.r.price)} ${c.r.unit||''} · ${c.r.vendor||''}"><span class="ck">✓</span><span class="px">฿${fmtBaht(c.r.price)}</span></td>`;
       return M.sent[i] ? `<td><span class="no">–</span></td>` : `<td class="nopub">ยังไม่ส่ง</td>`;
     }).join('')}<td class="cnt">${r.n}/${H.length}<i style="width:${Math.round(r.n/H.length*100)}%"></i></td></tr>`;
@@ -5443,7 +5445,7 @@ function renderDrugList(){
     <div class="dl-tools no-print">
       <div class="dl-seg" id="dlFy"><button data-fy="69" class="${DL.fy===69?'on':''}">ปีงบ 69</button><button data-fy="70" class="${DL.fy===70?'on':''}">ปีงบ 70</button></div>
       <input class="dl-q" id="dlQ" placeholder="🔎 ค้นหาชื่อสมุนไพร…" value="${DL.q.replace(/"/g,'&quot;')}">
-      ${chip('all','ทั้งหมด')}${chip('multi','ใช้ ≥2 รพ.')}${chip('every','ใช้ครบทุก รพ.ที่ส่งข้อมูล')}${chip('one','ใช้ รพ.เดียว')}
+      ${chip('all','ทั้งหมด')}${chip('t10','✦ เฉพาะ TOP10')}${chip('multi','ใช้ ≥2 รพ.')}${chip('every','ใช้ครบทุก รพ.ที่ส่งข้อมูล')}${chip('one','ใช้ รพ.เดียว')}
       <button class="btn btn-outline btn-sm" id="dlCsv" style="margin-left:auto">⇩ CSV</button>
       <button class="btn btn-outline btn-sm" onclick="window.print()">🖨 พิมพ์</button>
     </div>
