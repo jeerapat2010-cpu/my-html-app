@@ -1192,6 +1192,9 @@ html.dark-mode .dl .px{color:#9DB8A8}
 .hr-t{font-size:20px;font-weight:700;color:var(--head)}.hr-s{font-size:12.5px;color:#5F7E6D;margin-top:2px}.hr-o{font-size:12px;text-align:right;color:var(--head);font-weight:600}
 .hr-tbl{margin-top:8px}.hr-tbl thead th{position:static}.hr-note{font-size:11.5px;color:#5F7E6D;margin-top:12px;border-top:1px dashed var(--line);padding-top:8px}
 @media print{.hr-sheet{border:0;box-shadow:none;padding:0}}
+
+.ana-sections .insight-banner b,.ana-sections .insight-banner .insight-item b{color:var(--ink,#1d3b2c)!important;font-weight:700}
+.ana-sections .insight-banner .insight-item{color:var(--ink,#1d3b2c)}
 </style>
 <!-- TTM-GA4-APP START -->
 <script>
@@ -1701,8 +1704,8 @@ html.dark-mode .dl .px{color:#9DB8A8}
 <!-- Settings / PIN Modal -->
 <script>
 /* ================= DATA LAYER ================= */
-const APP_VERSION = "12.27.1";
-const APP_UPDATED = "2 ธันวาคม 2569 เวลา 16:15 น.";
+const APP_VERSION = "12.28.0";
+const APP_UPDATED = "2 ธันวาคม 2569 เวลา 16:30 น.";
 const DATA_REVISION = "2569-12-01-bangsaothong-v2";
 const SMJ_REVISION = "2569-12-01-smj-fy70-v2";
 const DISTRICTS = ["เมืองสมุทรปราการ","บางบ่อ","บางพลี","พระประแดง","พระสมุทรเจดีย์","บางเสาธง"];
@@ -2341,7 +2344,7 @@ function buildPresentSlides(){
   const dAvgs = districtAverages(list);
   const provAvg = list.length ? list.reduce((a,r)=>a+r.price,0)/list.length : 0;
   const vs = vendorStats(list).filter(v=>v.dealCount>=2);
-  vs.forEach(v=>{ v.valueScore = Math.max(0, Math.min(100, 50 + (provAvg - v.avgPrice)/provAvg*100)); });
+  vs.forEach(v=>{ v.valueScore = Math.max(0, Math.min(100, 50 - (v.idx||0))); });
   vs.sort((a,b)=>b.valueScore-a.valueScore);
   const topVendors = vs.slice(0,5);
   const today = new Date().toLocaleDateString('th-TH',{year:'numeric',month:'long',day:'numeric'});
@@ -2365,8 +2368,8 @@ function buildPresentSlides(){
     <div class="p-eyebrow">สรุปผู้บริหาร</div>
     <div class="p-title" style="font-size:32px;">งบประมาณที่ประหยัดได้</div>
     <div class="p-big-stats" style="margin-bottom:36px;">
-      <div class="p-big-stat"><div class="pv" data-count-to="${sv.saving}" data-fmt="baht">฿0</div><div class="pk">งบที่ประหยัดได้ หากซื้อราคาต่ำสุดทุกรายการ</div></div>
-      <div class="p-big-stat"><div class="pv" data-count-to="${sv.totalActual? sv.saving/sv.totalActual*100 : 0}" data-fmt="pct1">0%</div><div class="pk">สัดส่วนที่ประหยัดได้</div></div>
+      <div class="p-big-stat"><div class="pv" data-count-to="${sv.pct}" data-fmt="pct1">0%</div><div class="pk">ราคาที่จ่ายสูงกว่าราคาต่ำสุด (เฉลี่ยต่อรายการ)</div></div>
+      <div class="p-big-stat"><div class="pv" data-count-to="${sv.above}" data-fmt="int">0</div><div class="pk">แถวราคาที่ยังสูงกว่าราคาต่ำสุด (จาก ${sv.n})</div></div>
     </div>
   </div>`);
 
@@ -3946,39 +3949,44 @@ function destroyAnalyticsCharts(){ analyticsCharts.forEach(c=>{try{c.destroy();}
 const PALETTE = ['#2D4A3E','#2F9C6A','#A85C3E','#7C9885','#4C7A5E','#6FD1A0','#6B8E9E','#9B6A8F','#C08552','#5A7247','#8A6D3B','#B0654A'];
 
 function computeSavings(groups){
-  // If every hospital bought each item at that item's lowest price, how much would be saved (per unit basis)
-  let totalActual = 0, totalIfMin = 0;
+  // ถ้าทุก รพ. ซื้อรายการนั้นในราคาต่อหน่วยย่อยต่ำสุด (เทียบหน่วยเดียวกันทุกแถว) — v12.28: แก้ให้เทียบ "ต่อหน่วยย่อย" ทั้งสองฝั่ง
+  let totalActual = 0, totalIfMin = 0, pctSum = 0, n = 0, above = 0;
   groups.forEach(g=>{
-    g.rows.forEach(r=>{ totalActual += r.price; totalIfMin += g.min; });
+    g.rows.forEach(r=>{ const e = effPrice(r); totalActual += e; totalIfMin += g.min; if(g.count>=2 && e>0){ pctSum += (e-g.min)/e*100; n++; if(e>g.min*1.005) above++; } });
   });
-  return { totalActual, totalIfMin, saving: totalActual - totalIfMin };
+  return { totalActual, totalIfMin, saving: totalActual - totalIfMin, pct: n? pctSum/n : 0, above, n };
 }
 
 function districtAverages(list){
+  const gm = {}; groupByItem(list).forEach(g=>gm[g.item]=g);
   const map = {};
   list.forEach(r=>{
-    if(!map[r.district]) map[r.district] = [];
-    map[r.district].push(r.price);
+    const o = map[r.district] || (map[r.district] = {prices:[], idx:[]});
+    const e = effPrice(r); o.prices.push(e);
+    const g = gm[r.item]; if(g && g.count>=2 && g.avg>0) o.idx.push((e/g.avg-1)*100);
   });
-  return Object.entries(map).map(([d,prices])=>({
-    district:d, avg: prices.reduce((a,b)=>a+b,0)/prices.length, count:prices.length,
-    total: prices.reduce((a,b)=>a+b,0)
-  })).sort((a,b)=>b.avg-a.avg);
+  return Object.entries(map).map(([d,o])=>({
+    district:d, avg: o.prices.reduce((a,b)=>a+b,0)/o.prices.length, count:o.prices.length,
+    total: o.prices.reduce((a,b)=>a+b,0),
+    idx: o.idx.length ? o.idx.reduce((a,b)=>a+b,0)/o.idx.length : 0   // ดัชนีราคา: % เทียบค่าเฉลี่ยจังหวัดของรายการเดียวกัน
+  })).sort((a,b)=>b.idx-a.idx);
 }
 
 function vendorStats(list){
+  const gm = {}; groupByItem(list).forEach(g=>gm[g.item]=g);
   const map = {};
   list.forEach(r=>{
     if(!r.vendor) return;
-    if(!map[r.vendor]) map[r.vendor] = {vendor:r.vendor, items:new Set(), prices:[], totalSpend:0, discountCount:0};
-    map[r.vendor].items.add(r.item);
-    map[r.vendor].prices.push(r.price);
-    map[r.vendor].totalSpend += r.price;
-    if(r.remark && r.remark!=='ไม่มี' && r.remark.trim()!=='') map[r.vendor].discountCount++;
+    const o = map[r.vendor] || (map[r.vendor] = {vendor:r.vendor, items:new Set(), prices:[], idx:[], totalSpend:0, discountCount:0});
+    o.items.add(r.item);
+    const e = effPrice(r); o.prices.push(e); o.totalSpend += r.price;
+    const g = gm[r.item]; if(g && g.count>=2 && g.avg>0) o.idx.push((e/g.avg-1)*100);
+    if(r.remark && r.remark!=='ไม่มี' && r.remark.trim()!=='') o.discountCount++;
   });
   return Object.values(map).map(v=>({
     vendor:v.vendor, itemCount:v.items.size, dealCount:v.prices.length,
     avgPrice: v.prices.reduce((a,b)=>a+b,0)/v.prices.length,
+    idx: v.idx.length ? v.idx.reduce((a,b)=>a+b,0)/v.idx.length : null, idxN: v.idx.length,
     totalSpend: v.totalSpend, discountCount:v.discountCount
   }));
 }
@@ -3988,7 +3996,7 @@ function categoryTotals(list){
   list.forEach(r=>{
     const c = r.category||'ไม่ระบุ';
     if(!map[c]) map[c] = {cat:c, total:0, count:0};
-    map[c].total += r.price; map[c].count++;
+    map[c].total += 1; map[c].count++; // v12.28: นับรายการ (ไม่รวมราคาข้ามหน่วย)
   });
   return Object.values(map).sort((a,b)=>b.total-a.total);
 }
@@ -4037,40 +4045,100 @@ function computeDataQuality(list, groups){
   };
 }
 
+
+/* ===== v12.28: โมเดลวิเคราะห์กลาง — ทุกตัวเลข/บทวิเคราะห์คำนวณจากข้อมูลปัจจุบัน
+   (เมื่อ รพ.ที่เหลือส่งข้อมูลปีงบ 70 หน้านี้ โหมดนำเสนอ แดชบอร์ด และบทวิเคราะห์ปรับตามเองอัตโนมัติ) ===== */
+function anaModel(M0){
+  const M = M0 || presModel();
+  const sent = fy=>DL_ORDER.filter(h=>sentState(h,fy).on);
+  M.sent69 = sent(69); M.sent70 = sent(70); M.miss70 = DL_ORDER.filter(h=>!sentState(h,70).on); M.miss69 = DL_ORDER.filter(h=>!sentState(h,69).on);
+  M.alt = presAlt(M);
+  M.single = M.groups.filter(g=>g.vendors.length===1).sort((a,b)=>b.count-a.count);
+  M.qa = qaIssues(); M.qaBy = {}; DL_ORDER.forEach(h=>M.qaBy[h]=M.qa.filter(x=>x.r.hospital===h));
+  M.dl = {69:dlModel(69), 70:dlModel(70)};
+  M.central = [...new Set(records.map(r=>r.item))].map(it=>{ const c=centralFor(it); if(!c) return null; const g=M.groups.find(x=>x.item===it); if(!g) return null;
+    return {item:it, c, g, above:g.rows.filter(r=>effPrice(r)>c.p*1.005).length, d:(g.avg/c.p-1)*100}; }).filter(Boolean);
+  const vc={}; records.forEach(r=>{ if(r.vendor) vc[r.vendor]=(vc[r.vendor]||0)+1; });
+  M.vshare = Object.entries(vc).sort((a,b)=>b[1]-a[1]);
+  M.dist = districtAverages(records);
+  M.t10 = (typeof t10Build==='function') ? t10Build() : null;
+  return M;
+}
+function buildRecs(A){
+  const rec=[], H=A.H, E=ppE, yl=A.ym.list||[];
+  if(A.miss70.length) rec.push(`<b>เร่งรัดข้อมูลปีงบ 70</b> จาก ${A.miss70.length} แห่งที่ยังไม่ส่ง: ${A.miss70.map(h=>E(h.replace('โรงพยาบาล','รพ.'))).join(', ')} เพื่อให้เปรียบเทียบปีงบ 69/70 ได้ครบทั้งจังหวัด`);
+  if(A.spread[0]) rec.push(`<b>จัดซื้อร่วม/ต่อรอง</b> รายการที่ราคาห่างกันมาก เช่น ${A.spread.slice(0,3).map(s=>`${E(s.g.item)} (ห่าง ${s.pct.toFixed(0)}%)`).join(', ')}`);
+  const hiH = H[H.length-1]; if(hiH && hiH.idx>3) rec.push(`<b>ทบทวนราคา</b> ที่ ${E(hiH.h)} ซึ่งดัชนีราคาสูงกว่าค่าเฉลี่ยจังหวัด ${hiH.idx.toFixed(1)}% (แพงกว่าเฉลี่ยเกินเกณฑ์ ${hiH.nHigh} รายการ)`);
+  if(yl.length){ const topUp=yl.slice().sort((a,b)=>b.pct-a.pct)[0]; if(topUp && topUp.pct>5) rec.push(`<b>เฝ้าระวังราคาที่เพิ่มขึ้น</b> ปีงบ 70 เช่น ${E(topUp.item)} (+${topUp.pct.toFixed(0)}%)`); }
+  if(A.alt.length) rec.push(`<b>เปิดตลาดผู้ขาย</b> พบ ${A.alt.length} โอกาสที่ รพ.ยังไม่เคยซื้อจากผู้ขายที่ราคาต่ำกว่า (เฉลี่ยลดได้ ${(A.alt.reduce((a,o)=>a+o.pct,0)/A.alt.length).toFixed(0)}%) — ตรวจ GMP/ทะเบียนยาก่อนเปลี่ยน`);
+  if(A.single.length) rec.push(`<b>ลดการพึ่งพาผู้ขายรายเดียว</b> ${A.single.length} จาก ${A.groups.length} รายการมีผู้ขายรายเดียวในจังหวัด (${A.single.filter(g=>g.count>=3).length} รายการมี ≥3 รพ.ใช้) — หาผู้ผลิตสำรองและขอใบเสนอราคา`);
+  const gap70=A.dl[70].rows.reduce((a,r)=>a+r.gaps,0), gap69=A.dl[69].rows.reduce((a,r)=>a+r.gaps,0), gm=A.miss70.length?gap69:gap70;
+  if(gm) rec.push(`<b>ทบทวนบัญชียาของ รพ.</b> พบ ${gm} ช่องว่าง (รพ.อื่นใช้หลายแห่งแต่ รพ.นี้ยังไม่มี) — ดูที่เมนู "ยาที่ใช้รายโรงพยาบาล" ปีงบ ${A.miss70.length?69:70}`);
+  if(A.qa.length) rec.push(`<b>ให้ รพ.ยืนยันข้อมูล</b> ${A.qa.length} ประเด็น (วันที่จัดซื้อ/หน่วยบรรจุ/ราคาผิดปกติ) — ส่งออกรายการได้ที่เมนู "ตรวจสอบข้อมูล/ความเสี่ยง"`);
+  const ca=A.central.filter(x=>x.above>0); if(ca.length) rec.push(`<b>เทียบราคากลางยาสมุนไพร พ.ศ.2567</b> มี ${ca.length} จาก ${A.central.length} รายการที่ รพ.บางแห่งซื้อสูงกว่าราคากลาง (เช่น ${ca.slice(0,2).map(x=>E(x.item)).join(', ')})`);
+  if(A.t10 && A.t10.drugs && A.t10.drugs[0]) rec.push(`<b>ให้ความสำคัญยา TOP10 ที่มีมูลค่าใช้สูง</b> (${A.t10.drugs.length} รายการ) ต่อรองราคาและวางแผนสต็อกก่อน`);
+  return rec;
+}
+function buildNarrative(A){
+  A = A || anaModel();
+  const E=ppE, sh=h=>h.replace('โรงพยาบาล','รพ.'), N=DL_ORDER.length, H=A.H, yl=A.ym.list||[];
+  const out=[];
+  // 1 ความครบถ้วน
+  const c=[];
+  c.push(`ปีงบ 69 ส่งข้อมูลแล้ว <b>${A.sent69.length}/${N}</b> แห่ง · ปีงบ 70 ส่งแล้ว <b>${A.sent70.length}/${N}</b> แห่ง (${A.sent70.map(sh).join(', ')||'—'})`);
+  c.push(A.miss70.length ? `ยังขาดปีงบ 70: <b>${A.miss70.map(sh).join(', ')}</b> — ผลเปรียบเทียบปีงบ 69/70 และข้อสรุปที่รวมข้อมูลปีงบ 70 จึงเป็น<b>ผลเบื้องต้น</b> ราคาของ รพ.ที่ยังไม่ส่งยังเป็นราคาปีงบ 69` : `<b>ครบทุกหน่วยบริการแล้ว</b> — ผลวิเคราะห์ปีงบ 70 ครอบคลุมทั้งจังหวัด ไม่ต้องใช้ราคาปีงบ 69 แทนอีกต่อไป`);
+  out.push({id:'cover', icon:'📬', title:'ความครบถ้วนของข้อมูล', items:c});
+  // 2 รายโรงพยาบาล
+  const r=[]; const lo=H[0], hi=H[H.length-1];
+  if(H.length>=2){
+    r.push(`ดัชนีราคา (เทียบค่าเฉลี่ยจังหวัดของยาตัวเดียวกัน): ซื้อได้ถูกที่สุดคือ <b>${E(sh(lo.h))}</b> (${ppSign(lo.idx)}) แพงที่สุดคือ <b>${E(sh(hi.h))}</b> (${ppSign(hi.idx)})`);
+    r.push(H.map(o=>`${E(sh(o.h))} ${ppSign(o.idx)} (${o.n} รายการ, ราคาต่ำสุดในจังหวัด ${o.nMin} รายการ, แพงผิดปกติ ${o.nHigh})`).join(' · '));
+  }
+  const dd=A.dist.filter(d=>d.district&&d.count>=3); if(dd.length>1) r.push(`รายอำเภอ: สูงสุด <b>${E(dd[0].district)}</b> (${ppSign(dd[0].idx)}) ต่ำสุด <b>${E(dd[dd.length-1].district)}</b> (${ppSign(dd[dd.length-1].idx)})`);
+  out.push({id:'hosp', icon:'🏥', title:'ระดับราคารายโรงพยาบาล', items:r});
+  // 3 แนวโน้ม
+  const t=[];
+  if(yl.length){
+    const up=yl.filter(g=>g.pct>0.5), dn=yl.filter(g=>g.pct<-0.5), mean=yl.reduce((a,g)=>a+g.pct,0)/yl.length;
+    const pairH=[...new Set(yl.flatMap(g=>g.pairs.map(p=>p.r.hospital)))];
+    t.push(`เทียบได้ <b>${yl.length}</b> รายการ จาก ${pairH.length} รพ. (${pairH.map(sh).join(', ')}) — ราคาเฉลี่ยเปลี่ยน <b>${ppSign(mean)}</b> · แพงขึ้น ${up.length} · ถูกลง ${dn.length} · เท่าเดิม ${yl.length-up.length-dn.length}`);
+    const tu=up.slice().sort((a,b)=>b.pct-a.pct).slice(0,3), td=dn.slice().sort((a,b)=>a.pct-b.pct).slice(0,3);
+    if(tu.length) t.push(`แพงขึ้นมากสุด: ${tu.map(g=>`${E(g.item)} (${ppSign(g.pct)})`).join(', ')}`);
+    if(td.length) t.push(`ถูกลงมากสุด: ${td.map(g=>`${E(g.item)} (${ppSign(g.pct)})`).join(', ')}`);
+    if(A.miss70.length) t.push(`⚠ ยังไม่รวม ${A.miss70.map(sh).join(', ')} — เมื่อส่งข้อมูลปีงบ 70 ระบบจะคำนวณแนวโน้มให้ใหม่อัตโนมัติ`);
+  } else t.push(`ยังไม่มีรายการที่เทียบปีงบ 69/70 ได้ (ปีงบ 70 ส่งแล้ว ${A.sent70.length}/${N} แห่ง)`);
+  out.push({id:'trend', icon:'📅', title:'แนวโน้มราคาปีงบ 69 → 70', items:t});
+  // 4 ผู้ขาย/ต่อรอง
+  const v=[];
+  if(A.spread[0]) v.push(`รายการที่ราคาห่างกันมากสุด (≥3 รพ.): ${A.spread.slice(0,3).map(s=>`<b>${E(s.g.item)}</b> ห่าง ${s.pct.toFixed(0)}% (฿${fmtBaht(s.g.min)}–฿${fmtBaht(s.g.max)})`).join(', ')}`);
+  if(A.alt.length){ const avg=A.alt.reduce((a,o)=>a+o.pct,0)/A.alt.length; v.push(`พบ <b>${A.alt.length}</b> โอกาสเปลี่ยนผู้ขาย (ยาเดียวกัน ผู้ขายที่ รพ.ยังไม่เคยซื้อและถูกกว่า) เฉลี่ยลดได้ ${avg.toFixed(0)}% เช่น ${A.alt.slice(0,2).map(o=>`${E(o.item)} ที่ ${E(sh(o.hospital))} → ${E(o.alt.v.replace(/^บริษัท\s*/,''))} (−${o.pct.toFixed(0)}%)`).join(', ')}`); }
+  const bv=A.vendors.filter(x=>x.idx!=null&&x.idxN>=3); if(bv.length>=2) v.push(`ผู้ขายดัชนีราคาต่ำสุด <b>${E(bv[0].vendor.replace(/^บริษัท\s*/,''))}</b> (${ppSign(bv[0].idx)}) สูงสุด <b>${E(bv[bv.length-1].vendor.replace(/^บริษัท\s*/,''))}</b> (${ppSign(bv[bv.length-1].idx)}) — จากผู้ขาย ${A.vendors.length} ราย`);
+  out.push({id:'vendor', icon:'🎯', title:'ผู้ขายและโอกาสต่อรอง', items:v});
+  // 5 ความเสี่ยง/บัญชียา
+  const k=[]; const top=A.vshare[0];
+  k.push(`<b>${A.single.length}</b> จาก ${A.groups.length} รายการมีผู้ขายรายเดียวทั้งจังหวัด (${A.single.filter(g=>g.count>=3).length} รายการมี ≥3 รพ.ใช้ — เสี่ยงขาดตลาด/ต่อรองไม่ได้)${top?` · ผู้ขายอันดับ 1 คือ ${E(top[0].replace(/^บริษัท\s*/,''))} ถือ ${(top[1]/records.length*100).toFixed(0)}% ของรายการ`:''}`);
+  const fyG=A.miss70.length?69:70, dm=A.dl[fyG], gaps=dm.rows.filter(x=>x.gaps>0).sort((a,b)=>b.gaps-a.gaps);
+  k.push(`บัญชียาปีงบ ${fyG}: ใช้ร่วมกันหลาย รพ. ${dm.rows.filter(x=>x.n>=2).length} รายการ · ใช้ รพ.เดียว ${dm.rows.filter(x=>x.n===1).length} รายการ · ช่องว่างบัญชียา ${dm.rows.reduce((a,x)=>a+x.gaps,0)} ช่อง${gaps[0]?` (มากสุด: ${gaps.slice(0,2).map(x=>E(x.item)).join(', ')})`:''}`);
+  out.push({id:'risk', icon:'⚠', title:'ความเสี่ยงด้านการจัดหาและบัญชียา', items:k});
+  // 6 ราคากลาง / TOP10
+  const z=[];
+  if(A.central.length){ const ab=A.central.filter(x=>x.above>0); z.push(`เทียบราคากลางยาสมุนไพร พ.ศ.2567 ได้ ${A.central.length} รายการ: ราคาเฉลี่ยที่ รพ.ซื้อ${A.central.filter(x=>x.d<0).length>A.central.length/2?'ต่ำกว่า':'สูงกว่า'}ราคากลางเป็นส่วนใหญ่ · มี ${ab.length} รายการที่ รพ.บางแห่งซื้อสูงกว่าราคากลาง${ab[0]?` (เช่น ${ab.slice(0,2).map(x=>`${E(x.item)} ${x.above}/${x.g.count} รพ.`).join(', ')})`:''}`); }
+  if(A.t10 && A.t10.drugs){ const miss=A.t10.drugs.filter(o=>!o.rep); z.push(`ยาสมุนไพรมูลค่าใช้สูงสุด 10 อันดับแรก มีราคาในแคตตาล็อก ${A.t10.drugs.length-miss.length}/${A.t10.drugs.length} รายการ${miss.length?` — ยังไม่มี: ${miss.map(o=>E(o.n)).join(', ')}`:''}`); }
+  if(z.length) out.push({id:'ref', icon:'⚖', title:'ราคากลางและยา TOP10', items:z});
+  // 7 คุณภาพข้อมูล
+  const q=[];
+  q.push(`มี <b>${A.qa.length}</b> ประเด็นที่ควรให้ รพ.ยืนยัน: ${DL_ORDER.map(h=>`${E(sh(h))} ${A.qaBy[h].length}`).join(' · ')}`);
+  const dOld=A.qa.filter(x=>x.type==='วันที่จัดซื้อเก่ามาก'); if(dOld.length) q.push(`ในนี้ ${dOld.length} รายการเป็นวันที่จัดซื้อเก่ามาก (มากกว่า 3 ปี) — อาจเป็นการกรอกปีผิดหรือยาที่ไม่ได้ซื้อต่อ ข้อสรุปเรื่องราคาล่าสุดของรายการเหล่านี้ควรใช้ด้วยความระมัดระวัง`);
+  out.push({id:'dq', icon:'🔍', title:'คุณภาพข้อมูลและสิ่งที่ต้องยืนยัน', items:q});
+  // 8 ข้อเสนอ
+  out.push({id:'rec', icon:'✅', title:'ข้อเสนอแนะ', items:buildRecs(A)});
+  return out;
+}
+function anaPlain(){ try{ return buildNarrative().map(s=>s.title+': '+s.items.join(' | ').replace(/<[^>]+>/g,'')).join('\n'); }catch(e){ return ''; } }
+
 function generateInsights(list, groups){
-  const insights = [];
-  const provAvg = list.reduce((a,r)=>a+r.price,0)/list.length;
-  const dAvgs = districtAverages(list);
-  if(dAvgs.length>1){
-    const hi = dAvgs[0], lo = dAvgs[dAvgs.length-1];
-    const hiDiff = ((hi.avg-provAvg)/provAvg*100);
-    insights.push(`อำเภอ<b>${hi.district}</b>มีราคาเฉลี่ยสูงที่สุด (฿${fmtBaht(hi.avg)}) สูงกว่าค่าเฉลี่ยจังหวัด <b>${hiDiff.toFixed(0)}%</b> ขณะที่<b>${lo.district}</b>ต่ำที่สุด (฿${fmtBaht(lo.avg)})`);
-  }
-  // biggest spread item
-  const spreadItems = [...groups].filter(g=>g.count>1).sort((a,b)=>b.spread-a.spread);
-  if(spreadItems.length){
-    const s = spreadItems[0];
-    insights.push(`รายการที่ราคาต่างกันมากที่สุดคือ<b>${s.item}</b> — ถูกสุด ฿${fmtBaht(s.min)} แพงสุด ฿${fmtBaht(s.max)} (ต่างกัน <b>${(s.spread*100).toFixed(0)}%</b>) ควรตรวจสอบการจัดซื้อ`);
-  }
-  // savings
-  const sv = computeSavings(groups);
-  if(sv.saving>0){
-    insights.push(`หากทุกหน่วยบริการจัดซื้อในราคาต่ำสุดของแต่ละรายการ จะประหยัดงบต่อหน่วยรวมได้ถึง <b>฿${fmtBaht(sv.saving)}</b> (${(sv.saving/sv.totalActual*100).toFixed(0)}% ของมูลค่ารวม)`);
-  }
-  // best vendor
-  const vs = vendorStats(list).filter(v=>v.dealCount>=3).sort((a,b)=>a.avgPrice-b.avgPrice);
-  if(vs.length){
-    insights.push(`บริษัท<b>${vs[0].vendor}</b>ให้ราคาเฉลี่ยดีที่สุด (฿${fmtBaht(vs[0].avgPrice)} จาก ${vs[0].dealCount} รายการ) ในกลุ่มผู้ขายที่มีรายการตั้งแต่ 3 ขึ้นไป`);
-  }
-  // anomaly count
-  const anomItems = groups.filter(g=>g.rows.some(r=>isAnomaly(r.price,g.avg)));
-  if(anomItems.length){
-    insights.push(`พบ <b>${anomItems.length} รายการ</b>ที่มีราคาผิดปกติ (ต่างจากค่าเฉลี่ยเกิน ${state.anomalyPct}%) ควรทบทวนก่อนจัดซื้อรอบถัดไป`);
-  }
-  try{ const S=t10Stats(); if(S){ const hi=[...S.dist].sort((a,b)=>b.tvPerOpd-a.tvPerOpd)[0];
-    insights.push(`ยาสมุนไพร <b>TOP10</b> (ตามมูลค่าการใช้ UC ปีงบ 69) รวม ฿${usgFmt(S.topVal/1e6,2)} ล้าน = ${(S.topVal/S.P.val*100).toFixed(1)}% ของมูลค่ายาทั้งหมด · ฿${(S.topVal/S.opd).toFixed(2)} ต่อ OPD 1 ครั้ง (สูงสุด ${hi.d}) — ดูรายละเอียดที่แท็บ "ยา TOP10 × OPD"`);
-    const miss=S.drugs.filter(z=>!z.g); if(miss.length) insights.push(`ยา TOP10 ที่ยังไม่มีราคาในแคตตาล็อก ${miss.length} รายการ: ${miss.map(z=>z.x.n).join(', ')} — ควรเก็บราคาจัดซื้อเพิ่ม`); } }catch(_){}
-  return insights;
+  // สรุปประเด็นเด่น (1–2 ข้อจากแต่ละหัวข้อของบทวิเคราะห์) — ปรับตามข้อมูลอัตโนมัติ
+  try{ const N=buildNarrative(); return N.filter(x=>x.id!=='rec').flatMap(x=>x.items.slice(0, x.id==='cover'?2:1)); }catch(e){ return []; }
 }
 
 let analyticsSubView = 'overview';
@@ -4114,7 +4182,7 @@ function renderAnalyticsPage(list, groups){
   if(v==='top10'){ renderT10Analytics(body); return; }
 
   if(v==='overview'){
-    const sv = computeSavings(groups);
+    const sv = computeSavings(groups), AM = anaModel(), NAR = buildNarrative(AM);
     const insights = generateInsights(list, groups);
     body.innerHTML = `<div class="a-page">
       <div class="a-page-head"><div><h2>ภาพรวมสำหรับผู้บริหาร</h2><p>สรุปข้อค้นพบสำคัญและศักยภาพในการประหยัดงบ</p></div>
@@ -4127,18 +4195,22 @@ function renderAnalyticsPage(list, groups){
       </div>
       <div class="savings-hero" style="margin-top:18px;">
         <div class="savings-cell primary">
-          <div class="big">฿${fmtBaht(sv.saving)}</div>
-          <div class="cap">งบที่ประหยัดได้ (ต่อหน่วย) หากทุก รพ. ซื้อในราคาต่ำสุดของแต่ละรายการ</div>
+          <div class="big">${sv.pct.toFixed(1)}%</div>
+          <div class="cap">ราคาที่ รพ.จ่ายสูงกว่าราคาต่ำสุดของยาตัวเดียวกัน (เฉลี่ยต่อรายการ เทียบต่อหน่วยย่อย) — ${sv.above} จาก ${sv.n} แถวที่ยังซื้อสูงกว่าต่ำสุด</div>
         </div>
         <div class="savings-cell">
-          <div class="sub-big">฿${fmtBaht(sv.totalActual)}</div>
-          <div class="cap">มูลค่ารวมราคาที่จัดซื้อจริง (ผลรวมราคาต่อหน่วยทุกรายการ)</div>
+          <div class="sub-big">${AM.sent70.length}/${DL_ORDER.length}</div>
+          <div class="cap">รพ.ที่ส่งข้อมูลปีงบ 70 แล้ว${AM.miss70.length?' (ยังขาด '+AM.miss70.map(h=>h.replace('โรงพยาบาล','รพ.')).join(', ')+')':' — ครบทุกแห่ง'}</div>
         </div>
         <div class="savings-cell">
-          <div class="sub-big">${(sv.saving/sv.totalActual*100).toFixed(1)}%</div>
-          <div class="cap">สัดส่วนที่ประหยัดได้จากมูลค่ารวม</div>
+          <div class="sub-big">${AM.single.length}</div>
+          <div class="cap">รายการที่มีผู้ขายรายเดียวทั้งจังหวัด (จาก ${AM.groups.length} รายการ)</div>
         </div>
       </div>
+      <div class="ana-sections" style="margin-top:18px;display:grid;gap:12px;">
+        ${NAR.map(sec=>`<div class="insight-banner" style="background:var(--surface,#fff);color:inherit;border:1px solid var(--border,#e5dccd)"><h3 style="color:inherit">${sec.icon} ${sec.title}</h3><div class="insight-list">${sec.items.map(t=>`<div class="insight-item"><span class="ic">▸</span><span>${t}</span></div>`).join('')||'<div class="insight-item"><span>—</span></div>'}</div></div>`).join('')}
+      </div>
+      <div style="margin-top:10px;font-size:11.5px;opacity:.7">บทวิเคราะห์ทั้งหมดคำนวณจากข้อมูลปัจจุบัน และจะปรับอัตโนมัติเมื่อ รพ.ที่เหลือส่งข้อมูลปีงบ 70</div>
     </div>`;
   }
 
@@ -4147,25 +4219,25 @@ function renderAnalyticsPage(list, groups){
       <div class="a-page-head"><div><h2>กราฟวิเคราะห์</h2><p>ภาพรวมราคาและสัดส่วนงบจัดซื้อในมุมมองต่างๆ</p></div>
         <button class="btn btn-gold btn-sm no-print" onclick="printWithCover('รายงานกราฟวิเคราะห์ราคายาสมุนไพร')">⎙ พิมพ์ / PDF</button></div>
       <div class="chart-grid">
-        <div class="chart-card"><h4>ราคาเฉลี่ยรายอำเภอ</h4><div class="chart-sub">เปรียบเทียบราคาเฉลี่ยของแต่ละอำเภอ</div><div class="chart-holder"><canvas id="chartDistrict"></canvas></div></div>
-        <div class="chart-card"><h4>สัดส่วนมูลค่าตามบริษัทผู้ขาย</h4><div class="chart-sub">ผลรวมราคาต่อหน่วยที่ซื้อจากแต่ละบริษัท (Top 8)</div><div class="chart-holder"><canvas id="chartVendor"></canvas></div></div>
+        <div class="chart-card"><h4>ดัชนีราคารายอำเภอ</h4><div class="chart-sub">% เทียบค่าเฉลี่ยจังหวัดของยาตัวเดียวกัน (ต่ำ = ซื้อได้ถูกกว่า)</div><div class="chart-holder"><canvas id="chartDistrict"></canvas></div></div>
+        <div class="chart-card"><h4>สัดส่วนรายการตามบริษัทผู้ขาย</h4><div class="chart-sub">จำนวนรายการราคาที่ซื้อจากแต่ละบริษัท (Top 8)</div><div class="chart-holder"><canvas id="chartVendor"></canvas></div></div>
       </div>
       <div class="chart-grid" style="margin-top:18px;">
         <div class="chart-card"><h4>Top 10 รายการราคาสูงสุด</h4><div class="chart-sub">เรียงตามราคาเฉลี่ยต่อหน่วย</div><div class="chart-holder tall"><canvas id="chartTopExpensive"></canvas></div></div>
-        <div class="chart-card"><h4>สัดส่วนตามรูปแบบยา</h4><div class="chart-sub">มูลค่ารวมแยกตามรูปแบบยา</div><div class="chart-holder tall"><canvas id="chartCategory"></canvas></div></div>
+        <div class="chart-card"><h4>สัดส่วนตามรูปแบบยา</h4><div class="chart-sub">จำนวนรายการแยกตามรูปแบบยา</div><div class="chart-holder tall"><canvas id="chartCategory"></canvas></div></div>
       </div>
     </div>`;
 
     const dAvgs = districtAverages(list);
     analyticsCharts.push(new Chart(document.getElementById('chartDistrict'), {
       type:'bar',
-      data:{ labels:dAvgs.map(d=>d.district), datasets:[{ data:dAvgs.map(d=>+d.avg.toFixed(2)), backgroundColor:PALETTE, borderRadius:5 }] },
-      options:{ plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true, ticks:{callback:v=>'฿'+v}}} }
+      data:{ labels:dAvgs.map(d=>d.district), datasets:[{ data:dAvgs.map(d=>+d.idx.toFixed(1)), backgroundColor:dAvgs.map(d=>d.idx>0?'#B8542F':'#2E8B5E'), borderRadius:5 }] },
+      options:{ plugins:{legend:{display:false}}, scales:{y:{ticks:{callback:v=>v+'%'}}} }
     }));
-    const vs = vendorStats(list).sort((a,b)=>b.totalSpend-a.totalSpend).slice(0,8);
+    const vs = vendorStats(list).sort((a,b)=>b.dealCount-a.dealCount).slice(0,8);
     analyticsCharts.push(new Chart(document.getElementById('chartVendor'), {
       type:'doughnut',
-      data:{ labels:vs.map(v=>v.vendor), datasets:[{ data:vs.map(v=>+v.totalSpend.toFixed(2)), backgroundColor:PALETTE, borderWidth:2, borderColor:'#fff' }] },
+      data:{ labels:vs.map(v=>v.vendor), datasets:[{ data:vs.map(v=>v.dealCount), backgroundColor:PALETTE, borderWidth:2, borderColor:'#fff' }] },
       options:{ plugins:{legend:{position:'right', labels:{font:{size:10}, boxWidth:12}}} }
     }));
     const topExp = [...groups].sort((a,b)=>b.avg-a.avg).slice(0,10);
@@ -4306,9 +4378,9 @@ async function runAiAnalysis(list, groups){
   out.textContent = '';
 
   // Build a compact data summary to send (keep token usage reasonable)
-  const dAvgs = districtAverages(list).map(d=>`${d.district}: เฉลี่ย ฿${d.avg.toFixed(2)} (${d.count} รายการ)`).join('; ');
-  const vs = vendorStats(list).sort((a,b)=>a.avgPrice-b.avgPrice).slice(0,10)
-    .map(v=>`${v.vendor}: เฉลี่ย ฿${v.avgPrice.toFixed(2)}, ${v.itemCount} รายการ, ส่วนลด/แถม ${v.discountCount} ครั้ง`).join('; ');
+  const dAvgs = districtAverages(list).map(d=>`${d.district}: ดัชนีราคา ${d.idx>=0?'+':''}${d.idx.toFixed(1)}% (${d.count} รายการ)`).join('; ');
+  const vs = vendorStats(list).filter(v=>v.idx!=null).sort((a,b)=>a.idx-b.idx).slice(0,10)
+    .map(v=>`${v.vendor}: ดัชนีราคา ${v.idx>=0?'+':''}${v.idx.toFixed(1)}%, ${v.itemCount} รายการ, ส่วนลด/แถม ${v.discountCount} ครั้ง`).join('; ');
   const topSpread = [...groups].filter(g=>g.count>1).sort((a,b)=>b.spread-a.spread).slice(0,10)
     .map(g=>`${g.item}: ฿${g.min.toFixed(2)}-฿${g.max.toFixed(2)} (ต่าง ${(g.spread*100).toFixed(0)}%)`).join('; ');
   const sv = computeSavings(groups);
@@ -4317,10 +4389,12 @@ async function runAiAnalysis(list, groups){
 
 ข้อมูลสรุป:
 - จำนวนรายการยาทั้งหมด: ${groups.length} รายการ, ${list.length} รายการราคา
-- ราคาเฉลี่ยรายอำเภอ: ${dAvgs}
+- ดัชนีราคารายอำเภอ (เทียบเฉลี่ยจังหวัดของรายการเดียวกัน): ${dAvgs}
 - บริษัทผู้ขายที่ราคาดีที่สุด 10 อันดับ: ${vs}
 - รายการที่ราคาต่างกันมากที่สุด: ${topSpread}
-- งบที่ประหยัดได้หากซื้อราคาต่ำสุดทุกรายการ: ฿${sv.saving.toFixed(2)} (${(sv.saving/sv.totalActual*100).toFixed(1)}%)
+- ส่วนต่างราคาเฉลี่ยต่อรายการหากซื้อราคาต่ำสุด: ${sv.pct.toFixed(1)}% (${sv.above} จาก ${sv.n} แถวราคาสูงกว่าต่ำสุด)
+- บทวิเคราะห์อัตโนมัติจากระบบ:
+${anaPlain()}
 
 กรุณาเขียนบทวิเคราะห์เชิงนโยบายเป็นภาษาไทย ความยาวประมาณ 4-6 ย่อหน้า ครอบคลุม: (1) ภาพรวมสถานการณ์ราคา (2) ประเด็นที่ควรกังวลหรือตรวจสอบ (3) ข้อเสนอแนะเชิงปฏิบัติเพื่อประหยัดงบและเพิ่มประสิทธิภาพการจัดซื้อ เขียนแบบมืออาชีพ กระชับ ใช้ได้ในที่ประชุม กวป.`;
 
@@ -4346,21 +4420,21 @@ async function runAiAnalysis(list, groups){
 
 function renderVendorRanking(list){
   const provAvg = list.reduce((a,r)=>a+r.price,0)/list.length;
-  let vs = vendorStats(list).filter(v=>v.dealCount>=2);
+  let vs = vendorStats(list).filter(v=>v.dealCount>=2 && v.idx!=null);
   // value score: cheaper vs province avg is better; normalize 0-100
-  vs.forEach(v=>{ v.valueScore = Math.max(0, Math.min(100, 50 + (provAvg - v.avgPrice)/provAvg*100)); });
+  vs.forEach(v=>{ v.valueScore = Math.max(0, Math.min(100, 50 - (v.idx||0))); });
   vs.sort((a,b)=>b.valueScore-a.valueScore);
   const maxScore = Math.max(...vs.map(v=>v.valueScore), 1);
   const holder = document.getElementById('vendorRankHolder');
   holder.innerHTML = `<table class="rank-table">
-    <thead><tr><th>อันดับ</th><th>บริษัท</th><th>จำนวนรายการ</th><th>ราคาเฉลี่ย</th><th>ของแถม/ส่วนลด</th><th>คะแนนคุ้มค่า</th></tr></thead>
+    <thead><tr><th>อันดับ</th><th>บริษัท</th><th>จำนวนรายการ</th><th>ดัชนีราคา (เทียบเฉลี่ยรายการ)</th><th>ของแถม/ส่วนลด</th><th>คะแนนคุ้มค่า</th></tr></thead>
     <tbody>${vs.map((v,i)=>{
       const badge = i===0?'gold':i===1?'silver':i===2?'bronze':'';
       return `<tr>
         <td><span class="rank-badge ${badge}">${i+1}</span></td>
         <td style="font-weight:500">${v.vendor}</td>
         <td>${v.itemCount} รายการ</td>
-        <td style="font-family:'IBM Plex Mono',monospace">฿${fmtBaht(v.avgPrice)}</td>
+        <td style="font-family:'IBM Plex Mono',monospace;color:${v.idx>0?'#B8542F':'#2E8B5E'}">${v.idx==null?'–':(v.idx>0?'+':'')+v.idx.toFixed(1)+'%'}</td>
         <td>${v.discountCount>0?`<span style="color:var(--ok)">${v.discountCount} ครั้ง</span>`:'-'}</td>
         <td><div class="score-bar-wrap"><div class="score-bar"><div class="score-bar-fill" style="width:${v.valueScore/maxScore*100}%"></div></div><span style="font-family:'IBM Plex Mono',monospace;font-size:12px">${v.valueScore.toFixed(0)}</span></div></td>
       </tr>`;
@@ -4783,7 +4857,7 @@ function exportOfficialWord(){
   const dAvgs = districtAverages(list);
   const provAvg = list.reduce((a,r)=>a+r.price,0)/list.length;
   const vs = vendorStats(list).filter(v=>v.dealCount>=2);
-  vs.forEach(v=>{ v.valueScore = Math.max(0, Math.min(100, 50 + (provAvg - v.avgPrice)/provAvg*100)); });
+  vs.forEach(v=>{ v.valueScore = Math.max(0, Math.min(100, 50 - (v.idx||0))); });
   vs.sort((a,b)=>b.valueScore-a.valueScore);
   const today = new Date().toLocaleDateString('th-TH',{year:'numeric',month:'long',day:'numeric'});
 
@@ -4826,9 +4900,8 @@ function exportOfficialWord(){
     ${insights.map(t=>`<p class="insight">▸ ${t}</p>`).join('')}
     <table>
       <tr><th>หัวข้อ</th><th>ค่า</th></tr>
-      <tr><td>มูลค่ารวมราคาที่จัดซื้อจริง (ผลรวมราคาต่อหน่วย)</td><td>฿${fmtBaht(sv.totalActual)}</td></tr>
-      <tr><td>มูลค่าหากซื้อราคาต่ำสุดทุกรายการ</td><td>฿${fmtBaht(sv.totalIfMin)}</td></tr>
-      <tr><td>งบประมาณที่ประหยัดได้</td><td>฿${fmtBaht(sv.saving)} (${(sv.saving/sv.totalActual*100).toFixed(1)}%)</td></tr>
+      <tr><td>ราคาที่จ่ายสูงกว่าราคาต่ำสุดของยาตัวเดียวกัน (เฉลี่ยต่อรายการ)</td><td>${sv.pct.toFixed(1)}%</td></tr>
+      <tr><td>จำนวนแถวราคาที่สูงกว่าต่ำสุด</td><td>${sv.above} จาก ${sv.n}</td></tr>
     </table>
 
     <h2>2. ราคาเฉลี่ยรายอำเภอ</h2>
@@ -4882,7 +4955,7 @@ function exportAnalyticsExcel(){
   // Sheet 2: Vendor ranking
   const provAvg = list.reduce((a,r)=>a+r.price,0)/list.length;
   const vs = vendorStats(list).filter(v=>v.dealCount>=2);
-  vs.forEach(v=>{ v.valueScore = Math.max(0, Math.min(100, 50 + (provAvg - v.avgPrice)/provAvg*100)); });
+  vs.forEach(v=>{ v.valueScore = Math.max(0, Math.min(100, 50 - (v.idx||0))); });
   vs.sort((a,b)=>b.valueScore-a.valueScore);
   const vSheet = XLSX.utils.json_to_sheet(vs.map((v,i)=>({
     'อันดับ': i+1, 'บริษัท': v.vendor, 'จำนวนรายการ': v.itemCount, 'จำนวนครั้งที่ซื้อ': v.dealCount,
@@ -4907,10 +4980,9 @@ function exportAnalyticsExcel(){
   const sv = computeSavings(groups);
   const insightsText = generateInsights(list, groups).map(t=>t.replace(/<\/?b>/g,''));
   const sumRows = [
-    {'หัวข้อ':'มูลค่ารวมราคาที่จัดซื้อจริง (ผลรวมราคาต่อหน่วย)', 'ค่า': +sv.totalActual.toFixed(2)},
-    {'หัวข้อ':'มูลค่าหากซื้อราคาต่ำสุดทุกรายการ', 'ค่า': +sv.totalIfMin.toFixed(2)},
-    {'หัวข้อ':'งบที่ประหยัดได้', 'ค่า': +sv.saving.toFixed(2)},
-    {'หัวข้อ':'สัดส่วนที่ประหยัดได้ (%)', 'ค่า': +(sv.saving/sv.totalActual*100).toFixed(1)},
+    {'หัวข้อ':'ราคาที่จ่ายสูงกว่าราคาต่ำสุด (เฉลี่ยต่อรายการ, %)', 'ค่า': +sv.pct.toFixed(2)},
+    {'หัวข้อ':'แถวราคาที่สูงกว่าต่ำสุด', 'ค่า': sv.above+' จาก '+sv.n},
+    {'หัวข้อ':'สัดส่วนที่ประหยัดได้ (%)', 'ค่า': +(sv.pct).toFixed(1)},
     {'หัวข้อ':'', 'ค่า':''},
     {'หัวข้อ':'— ข้อค้นพบสำคัญ —', 'ค่า':''},
     ...insightsText.map((t,i)=>({'หัวข้อ':`${i+1}. ${t}`, 'ค่า':''}))
@@ -5464,8 +5536,8 @@ function dlUse(h, item, fy){
   records.forEach(r=>{ if(r.hospital!==h || r.item!==item) return; entriesOf(r).forEach(e=>{ if(entryYear(e)===fy) best={e, r}; }); });
   return best;
 }
-function dlModel(){
-  const fy = DL.fy, H = DL_ORDER.slice();
+function dlModel(fyArg){
+  const fy = fyArg||DL.fy, H = DL_ORDER.slice();
   const items = [...new Set(records.map(r=>r.item))];
   const rows = items.map(it=>{
     const cells = H.map(h=>dlUse(h,it,fy));
@@ -6313,16 +6385,7 @@ function buildPresentationSlides(){
   const alt = presAlt(M);
   const single = groups.filter(g=>new Set(g.rows.map(r=>r.vendor).filter(Boolean)).size===1).length;
   // ข้อเสนอแนะอัตโนมัติ
-  const rec = [];
-  const miss70 = H.filter(o=>!o.fy70).map(o=>o.h);
-  if(miss70.length) rec.push(`<b>เร่งรัดข้อมูลปีงบ 70</b> จาก ${miss70.length} แห่งที่ยังไม่ส่ง: ${miss70.map(ppE).join(', ')} เพื่อให้เปรียบเทียบ 69/70 ได้ครบจังหวัด`);
-  if(spread[0]) rec.push(`<b>จัดซื้อร่วม/ต่อรอง</b> รายการที่ราคาห่างกันมาก เช่น ${spread.slice(0,3).map(s=>`${ppE(s.g.item)} (ห่าง ${s.pct.toFixed(0)}%)`).join(', ')}`);
-  const hiH = H[H.length-1]; if(hiH && hiH.idx>3) rec.push(`<b>ทบทวนราคา</b> ที่ ${ppE(hiH.h)} ซึ่งดัชนีราคาสูงกว่าค่าเฉลี่ยจังหวัด ${ppSign(hiH.idx)} (สูงผิดปกติ ${hiH.nHigh} รายการ)`);
-  if(yl.length){ const topUp = yl.slice().sort((a,b)=>b.pct-a.pct)[0]; if(topUp && topUp.pct>5) rec.push(`<b>เฝ้าระวังราคาที่เพิ่มขึ้น</b> ปีงบ 70 เทียบ 69: ${ppE(topUp.item)} (${ppSign(topUp.pct)}) — ตรวจว่าเปลี่ยนผู้ขาย/ขนาดบรรจุหรือไม่`); }
-  if(alt.length) rec.push(`<b>เปิดตลาดผู้ขาย</b> พบ ${alt.length} โอกาสที่ รพ. ยังไม่เคยซื้อจากผู้ขายที่ราคาถูกกว่า (เฉลี่ยลดได้ ${(alt.reduce((a,x)=>a+x.pct,0)/alt.length).toFixed(0)}%) — เช่น ${alt.slice(0,2).map(a=>`${ppE(a.item)} ที่ ${ppE(a.hospital.replace('โรงพยาบาล','รพ.'))}`).join(', ')}`);
-  if(single) rec.push(`<b>ลดการพึ่งพาผู้ขายรายเดียว</b> ${single} รายการมีผู้ขายเพียงรายเดียวในจังหวัด — ควรหาผู้ขายทางเลือกเพื่อเพิ่มอำนาจต่อรอง`);
-  if(anomG) rec.push(`<b>ตรวจความถูกต้องของข้อมูล</b> ${anomG} รายการมีราคาที่ผิดปกติเกินเกณฑ์ ±${state.anomalyPct}% จากค่าเฉลี่ย`);
-  if(t10 && t10.drugs && t10.drugs[0]) rec.push(`<b>ให้ความสำคัญยา TOP10 ที่มีมูลค่าใช้สูง</b> (รวม ${t10.drugs.length} รายการ) เพราะส่วนต่างราคาเพียงเล็กน้อยกระทบงบมาก`);
+  const AM = anaModel(M), NAR = buildNarrative(AM), rec = buildRecs(AM);
   const dAv = districtAverages(list);
   return [
     S('ปก', `<div class="pres-seal">🌿</div>
@@ -6347,9 +6410,9 @@ function buildPresentationSlides(){
       <div class="pres-sub">ประเด็นเชิงนโยบายจากการวิเคราะห์ข้อมูลราคาจัดซื้อ</div>
       <div class="pres-insight-list">${insights.map(t=>`<div class="pres-insight-item"><span class="pi-ic">▸</span><span>${t}</span></div>`).join('')}</div>
       <div class="pres-kpi-row" style="margin-top:26px;">
-        ${K(sv.saving,'baht','ส่วนต่างรวมหากซื้อราคาต่ำสุดทุกรายการ')}
-        ${K(sv.totalActual>0?sv.saving/sv.totalActual*100:0,'pct','สัดส่วนที่ลดได้')}
-        ${K(anomG,'int','รายการราคาผิดปกติ')}
+        ${K(sv.pct,'pct','ราคาที่จ่ายสูงกว่าต่ำสุด (เฉลี่ยต่อรายการ)')}
+        ${K(AM.single.length,'int','รายการผู้ขายรายเดียว')}
+        ${K(AM.qa.length,'int','ประเด็นข้อมูลที่ต้องยืนยัน')}
       </div>`),
 
     S('ดัชนีราคารายโรงพยาบาล', `<h2>🏥 ดัชนีราคารายโรงพยาบาล</h2>
@@ -6387,8 +6450,8 @@ function buildPresentationSlides(){
         <div class="pp-card pp-scroll" id="ppT10Panel" style="min-height:120px"><div class="pp-empty">👆 คลิกการ์ดยา</div></div>
       </div>`),
 
-    S('ราคาเฉลี่ยรายอำเภอ', `<h2>📊 ราคาเฉลี่ยรายอำเภอ</h2>
-      <div class="pres-sub">เปรียบเทียบราคาเฉลี่ยของแต่ละอำเภอในจังหวัดสมุทรปราการ</div>
+    S('ดัชนีราคารายอำเภอ', `<h2>📊 ดัชนีราคารายอำเภอ</h2>
+      <div class="pres-sub">% เทียบค่าเฉลี่ยจังหวัดของยาตัวเดียวกัน (ต่ำ = ซื้อได้ถูกกว่า) · ปีงบ 70 ส่งแล้ว ${AM.sent70.length}/${DL_ORDER.length} แห่ง</div>
       <div class="pres-body"><div class="pres-chart-wrap"><canvas id="presChartDistrict"></canvas></div></div>`),
 
     S('จัดอันดับผู้ขาย', `<h2>🏢 จัดอันดับบริษัทผู้ขาย</h2>
@@ -6403,6 +6466,40 @@ function buildPresentationSlides(){
     S('เครือข่ายผู้ขาย-รพ.', `<h2>🕸️ เครือข่ายผู้ขาย-โรงพยาบาล</h2>
       <div class="pres-sub">ความสัมพันธ์การจัดซื้อระหว่างหน่วยบริการและบริษัทผู้ขาย (ลากเพื่อดูได้)</div>
       <div class="pres-body"><div id="presNetworkHolder" style="position:relative;height:100%;border-radius:16px;overflow:hidden;background:rgba(255,255,255,0.05);"><canvas id="presNetworkCanvas"></canvas><div id="presNetworkTooltip" class="network-tooltip" style="display:none;"></div></div></div>`),
+
+    S('บทวิเคราะห์', `<h2>📝 บทวิเคราะห์อัตโนมัติ</h2>
+      <div class="pres-sub">สร้างจากข้อมูลปัจจุบัน · ปีงบ 70 ส่งแล้ว ${AM.sent70.length}/${DL_ORDER.length} แห่ง${AM.miss70.length?' (ผลเบื้องต้น)':' (ครบทุกแห่ง)'}</div>
+      <div class="pres-body pp-scroll"><div class="pres-insight-list">${NAR.filter(x=>x.id!=='rec'&&x.id!=='dq'&&x.id!=='risk').map(sec=>`<div class="pres-insight-item"><span class="pi-ic">${sec.icon}</span><span><b>${sec.title}</b><br>${sec.items.join('<br>')}</span></div>`).join('')}</div></div>`),
+
+    S('บัญชียา-ช่องว่าง', (()=>{ const fyG=AM.miss70.length?69:70, dm=AM.dl[fyG], gaps=dm.rows.filter(x=>x.gaps>0).sort((a,b)=>b.gaps-a.gaps||b.n-a.n).slice(0,12);
+      return `<h2>💊 ยาที่ใช้รายโรงพยาบาล · ช่องว่างบัญชียา</h2>
+      <div class="pres-sub">ปีงบ ${fyG}${AM.miss70.length?' (ปีงบ 70 ยังไม่ครบ จึงใช้ปีงบ 69 เป็นฐาน)':''} · ใช้ร่วมกันหลาย รพ. ${dm.rows.filter(x=>x.n>=2).length} รายการ · ใช้ รพ.เดียว ${dm.rows.filter(x=>x.n===1).length} รายการ</div>
+      <div class="pres-body pp-split">
+        <div class="pp-card"><div class="pp-mrow head" style="grid-template-columns:1fr 70px 70px 70px"><span>หน่วยบริการ</span><span>รายการยา</span><span>ช่องว่าง</span><span>ส่งปีงบ 70</span></div>
+          ${DL_ORDER.map((h,i)=>`<div class="pp-mrow" style="grid-template-columns:1fr 70px 70px 70px"><span>${ppE(h)}</span><span>${dm.rows.filter(x=>x.cells[i]).length}</span><span class="${dm.rows.filter(x=>x.gapAt[i]).length?'warn':''}">${dm.rows.filter(x=>x.gapAt[i]).length}</span><span class="${sentState(h,70).on?'ok':'warn'}">${sentState(h,70).on?'✓':'○'}</span></div>`).join('')}
+          <div class="pp-note">ช่องว่าง = รพ.ที่ส่งข้อมูลแล้วแต่ไม่มียานี้ ขณะที่ รพ.อื่นใช้หลายแห่ง</div></div>
+        <div class="pp-card pp-scroll"><table class="pp-tbl"><thead><tr><th>ยา (ใช้หลาย รพ. แต่บางแห่งไม่มี)</th><th>ใช้</th><th>ช่องว่าง</th></tr></thead><tbody>
+          ${gaps.map(x=>`<tr><td>${ppE(x.item)}</td><td>${x.n} รพ.</td><td class="up">${x.gaps}</td></tr>`).join('')||'<tr><td colspan="3">ไม่พบช่องว่าง</td></tr>'}</tbody></table></div>
+      </div>`; })()),
+
+    S('ความเสี่ยงผู้ขายรายเดียว', `<h2>⚠ ความเสี่ยงผู้ขายรายเดียว</h2>
+      <div class="pres-sub">${AM.single.length} จาก ${groups.length} รายการมีผู้ขายรายเดียวทั้งจังหวัด · เรียงตามจำนวน รพ.ที่ใช้</div>
+      <div class="pres-body"><div class="pp-card pp-scroll"><table class="pp-tbl"><thead><tr><th>ยา</th><th>ผู้ขาย</th><th>รพ.ที่ใช้</th></tr></thead><tbody>
+        ${AM.single.slice(0,14).map(g=>`<tr><td>${ppE(g.item)}</td><td>${ppE(g.vendors[0]||'')}</td><td>${g.count}</td></tr>`).join('')}</tbody></table></div></div>`),
+
+    S('ข้อมูลที่ต้องยืนยัน', `<h2>🔍 ข้อมูลที่ต้องให้ รพ.ยืนยัน</h2>
+      <div class="pres-sub">รวม ${AM.qa.length} ประเด็น (วันที่จัดซื้อ/หน่วยบรรจุ/ราคาผิดปกติ)</div>
+      <div class="pres-body pp-split">
+        <div class="pp-card"><div class="pp-mrow head" style="grid-template-columns:1fr 80px"><span>หน่วยบริการ</span><span>ประเด็น</span></div>
+          ${DL_ORDER.map(h=>`<div class="pp-mrow" style="grid-template-columns:1fr 80px"><span>${ppE(h)}</span><span class="${AM.qaBy[h].length?'warn':'ok'}">${AM.qaBy[h].length}</span></div>`).join('')}</div>
+        <div class="pp-card pp-scroll"><table class="pp-tbl"><thead><tr><th>ประเภท</th><th>จำนวน</th></tr></thead><tbody>
+          ${Object.entries(AM.qa.reduce((o,x)=>(o[x.type]=(o[x.type]||0)+1,o),{})).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${ppE(k)}</td><td>${v}</td></tr>`).join('')||'<tr><td colspan="2">ไม่พบประเด็น</td></tr>'}</tbody></table></div>
+      </div>`),
+
+    S('เทียบราคากลาง', `<h2>⚖ เทียบราคากลางยาสมุนไพร พ.ศ.2567</h2>
+      <div class="pres-sub">${AM.central.length} รายการที่มีราคากลางอ้างอิง · ราคาเฉลี่ยที่ รพ.ซื้อ (ต่อหน่วยย่อย)</div>
+      <div class="pres-body"><div class="pp-card pp-scroll"><table class="pp-tbl"><thead><tr><th>ยา</th><th>ราคากลาง</th><th>เฉลี่ยที่ซื้อ</th><th>ต่าง</th><th>รพ.ซื้อสูงกว่า</th></tr></thead><tbody>
+        ${AM.central.map(x=>`<tr><td>${ppE(x.item)}</td><td>฿${fmtBaht(x.c.p)}</td><td>฿${fmtBaht(x.g.avg)}</td><td class="${x.d>0?'up':'dn'}">${ppSign(x.d)}</td><td>${x.above}/${x.g.count}</td></tr>`).join('')||'<tr><td colspan="5">ยังไม่มีรายการเทียบ</td></tr>'}</tbody></table></div></div>`),
 
     S('ข้อเสนอแนะเชิงนโยบาย', `<h2>✅ ข้อเสนอแนะเชิงนโยบาย</h2>
       <div class="pres-sub">สร้างอัตโนมัติจากข้อมูลล่าสุดในระบบ</div>
@@ -6423,8 +6520,8 @@ function renderPresCharts(){
   const tickC = '#E0EEE4', gridC = 'rgba(255,255,255,0.08)';
   const dAvgs = districtAverages(list);
   const dc = document.getElementById('presChartDistrict');
-  if(dc) presCharts.push(new Chart(dc,{type:'bar',data:{labels:dAvgs.map(d=>d.district),datasets:[{data:dAvgs.map(d=>+d.avg.toFixed(2)),backgroundColor:PALETTE,borderRadius:6}]},
-    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{color:tickC,callback:v=>'฿'+v},grid:{color:gridC}},x:{ticks:{color:tickC,font:{size:13}},grid:{display:false}}}}}));
+  if(dc) presCharts.push(new Chart(dc,{type:'bar',data:{labels:dAvgs.map(d=>d.district),datasets:[{data:dAvgs.map(d=>+d.idx.toFixed(1)),backgroundColor:dAvgs.map(d=>d.idx>0?'#e58a7b':'#6FD1A0'),borderRadius:6}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{ticks:{color:tickC,callback:v=>v+'%'},grid:{color:gridC}},x:{ticks:{color:tickC,font:{size:13}},grid:{display:false}}}}}));
   const ic = document.getElementById('presChartIdx');
   if(ic){
     presIdxChart = new Chart(ic,{type:'bar',data:{labels:M.H.map(o=>o.h.replace('โรงพยาบาล','รพ.')),datasets:[{data:M.H.map(o=>+o.idx.toFixed(2)),backgroundColor:M.H.map(o=>o.idx>0?'#e58a7b':'#6FD1A0'),borderRadius:5}]},
