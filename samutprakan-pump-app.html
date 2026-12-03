@@ -16,7 +16,7 @@ if(/^https?:$/.test(location.protocol)){var _ga=document.createElement('script')
 </script>
 
 <title>สถานการณ์น้ำจังหวัดสมุทรปราการ</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
 /* Layout: ops console — header + KPI strip, map left / station list right, water-level & tide row below */
@@ -879,6 +879,18 @@ tr:hover td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
 }
 @media(prefers-reduced-motion:reduce){.tabs button{transition:none!important}}
 
+
+/* แผนที่ 3 มิติ (รุ่น 4.18) แบบ TTM_GeoType3D */
+.l3map{background:var(--bg);font-family:var(--body);position:relative}
+.l3map .maplibregl-popup-content{font-family:var(--body);font-size:calc(14px*var(--fs,1));line-height:1.5;border-radius:16px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.25);max-height:58vh;overflow:auto;color:#0B1D2C}
+.l3map .l3-tip .maplibregl-popup-content{padding:5px 9px;font-size:12px;border-radius:9px;pointer-events:none}
+.l3-mk{cursor:pointer}.l3-cm{box-shadow:0 1px 4px rgba(0,0,0,.35)}.l3-pin{font-size:22px;line-height:1}
+.l3-ctl .l3-b{width:auto;min-width:29px;padding:0 6px;font:600 12px var(--body);color:#0B1D2C}.l3-ctl .l3-b.on{background:#173B57;color:#fff}
+.l3-nogl{display:grid;place-items:center;height:100%;min-height:140px;padding:16px;text-align:center;color:var(--muted,#44586A);font-size:14px;background:var(--card,#fff)}
+:root[data-theme="dark"] .l3map .maplibregl-canvas{filter:brightness(.82) contrast(1.05)}
+:root[data-theme="dark"] .l3map .maplibregl-popup-content .note{color:#3D4F5F}
+html body .l3map .maplibregl-popup-content{border-radius:18px!important}
+.maplibregl-map .tide-ic,.maplibregl-map .pump-ic{pointer-events:auto}
 </style>
 
 <style id="v46style">
@@ -1797,7 +1809,196 @@ raf=requestAnimationFrame(frame);
   </div>
   <div class="ex-foot"><span>ประเมินเบื้องต้นเพื่อการวางแผน ไม่ใช่ประกาศเตือนภัยของหน่วยงาน · ข้อมูล: สนน. กทม., ThaiWater, กรมชลประทาน, GISTDA, กรมอุตุนิยมวิทยา</span><span>จัดทำโดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ · <span class="jsVerS"></span></span></div>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+/* ===== แผนที่ 3 มิติแบบ TTM_GeoType3D (MapLibre GL) — รุ่น 4.18
+   ชั้นแปลงให้โค้ดแผนที่เดิมของแอป (เขียนด้วยรูปแบบ Leaflet: L.map / L.marker / L.layerGroup ...) ทำงานบน MapLibre
+   - แผนที่เวกเตอร์ OpenFreeMap + ตึก 3 มิติ (OpenStreetMap) เอียงมุมมองได้ เหมือน TTM_GeoType3D
+   - ปุ่ม 3D / ดาวเทียม / เข็มทิศ ในทุกแผนที่ · ถ้าไม่มี WebGL จะแสดงข้อความแทน ไม่ทำให้แอปล้ม */
+(function(){
+'use strict';
+var ML=window.maplibregl,GL_OK=false;
+try{var cv=document.createElement('canvas');GL_OK=!!(ML&&(cv.getContext('webgl2')||cv.getContext('webgl')));}catch(e){}
+var VEC='https://tiles.openfreemap.org/styles/positron';
+function rs(tiles,att,mz){return{version:8,sources:{r:{type:'raster',tiles:tiles,tileSize:256,maxzoom:mz||19,attribution:att}},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef3f1'}},{id:'r',type:'raster',source:'r'}]};}
+var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
+var STY={street:VEC,
+ osm:rs(['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],'© OpenStreetMap contributors'),
+ esri:rs([ESRI+'World_Street_Map/MapServer/tile/{z}/{y}/{x}'],'Tiles © Esri'),
+ topo:rs([ESRI+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}'],'Tiles © Esri'),
+ sat:{version:8,sources:{sat:{type:'raster',tiles:[ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagery © Esri'},lab:{type:'raster',tiles:[ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19}},layers:[{id:'sat',type:'raster',source:'sat'},{id:'lab',type:'raster',source:'lab'}]}};
+var S3D=true;try{S3D=localStorage.getItem('spk-3d')!=='0';}catch(e){}
+var MAPS=[],uid=0;
+function LL(a){if(Array.isArray(a))return{lat:+a[0],lng:+a[1]};return{lat:+a.lat,lng:+(a.lng!=null?a.lng:a.lon)};}
+function XY(a){var p=LL(a);return[p.lng,p.lat];}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+/* ---- ตัวจัดการเหตุการณ์ ---- */
+function Ev(){}
+Ev.prototype.on=function(n,f){(this._e=this._e||{});(this._e[n]=this._e[n]||[]).push(f);return this;};
+Ev.prototype.off=function(n,f){if(!this._e)return this;if(!n){this._e={};return this;}if(!f){delete this._e[n];return this;}this._e[n]=(this._e[n]||[]).filter(function(x){return x!==f;});return this;};
+Ev.prototype.fire=function(n,d){var a=this._e&&this._e[n];if(a)a.slice().forEach(function(f){try{f.call(this,d||{type:n});}catch(e){console.warn(e);}},this);return this;};
+function inh(C,P){C.prototype=Object.create(P.prototype);C.prototype.constructor=C;}
+/* ---- แผนที่ ---- */
+function LMap(id,opts){Ev.call(this);opts=opts||{};var el=typeof id==='string'?document.getElementById(id):id;this._el=el;this._layers=[];this._ready=false;this._base=opts.base||'street';this._fb=false;this._zc=[13.6,100.7];this._zz=10;
+  el.classList.add('l3map');MAPS.push(this);
+  if(!GL_OK){this.gl=null;el.innerHTML='<div class="l3-nogl">แผนที่ 3 มิติต้องใช้เบราว์เซอร์ที่รองรับ WebGL และต้องต่ออินเทอร์เน็ต ข้อมูลอื่นในหน้านี้ยังใช้งานได้ตามปกติ</div>';return;}
+  var self=this;
+  var gl=this.gl=new ML.Map({container:el,style:STY[this._base]||VEC,center:[100.72,13.58],zoom:10,pitch:S3D?45:0,bearing:0,maxPitch:75,attributionControl:{compact:true}});
+  if(opts.scrollWheelZoom===false)gl.scrollZoom.disable();
+  gl.addControl(new ML.NavigationControl({visualizePitch:true}),'top-right');gl.addControl(new ML.ScaleControl({unit:'metric'}),'bottom-left');
+  gl.addControl(new L3Ctl(this),'top-left');
+  gl.on('style.load',function(){self._ready=true;self._styleInit();});
+  gl.on('error',function(e){if(!self._ready&&!self._fb&&self._base==='street'){self._fb=true;self._base='osm';gl.setStyle(STY.osm);}});
+  setTimeout(function(){if(!self._ready&&!self._fb&&self._base==='street'){self._fb=true;self._base='osm';gl.setStyle(STY.osm);}},7000);
+  ['zoomend','moveend','zoom','move','click'].forEach(function(n){gl.on(n,function(e){var d={type:n,target:self};if(e&&e.lngLat)d.latlng={lat:e.lngLat.lat,lng:e.lngLat.lng};self.fire(n,d);});});
+}
+inh(LMap,Ev);
+LMap.prototype._styleInit=function(){var gl=this.gl,self=this;
+  try{if(gl.getSource('openmaptiles')){(gl.getStyle().layers||[]).forEach(function(l){if(l.type==='fill-extrusion')gl.setLayoutProperty(l.id,'visibility','none');});
+    if(!gl.getLayer('bld3d'))gl.addLayer({id:'bld3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:13,paint:{'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],6],0,'#e8edf2',30,'#cfd8e3',80,'#b4c0cf'],'fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.78}});}}catch(e){}
+  this._layers.forEach(function(l){if(l._redraw)l._redraw(self);});
+  this.fire('load',{});};
+LMap.prototype.setBase=function(k){if(!this.gl||!STY[k]||k===this._base)return this;this._base=k;this._fb=false;this._ready=false;this.gl.setStyle(STY[k]);this._syncCtl&&this._syncCtl();return this;};
+LMap.prototype.setView=function(c,z,o){if(this.gl){var p=XY(c);this.gl.jumpTo({center:p,zoom:(z==null?this.gl.getZoom()+1:z)-1});}else{this._zc=c;this._zz=z;}return this;};
+LMap.prototype.flyTo=function(c,z,o){if(this.gl)this.gl.flyTo({center:XY(c),zoom:Math.max((z==null?12:z)-1,2),duration:((o&&o.duration)||0.8)*1000,pitch:S3D?55:0});return this;};
+LMap.prototype.panTo=function(c){if(this.gl)this.gl.easeTo({center:XY(c)});return this;};
+LMap.prototype.getZoom=function(){return this.gl?this.gl.getZoom()+1:this._zz;};
+LMap.prototype.getCenter=function(){if(!this.gl)return LL(this._zc);var c=this.gl.getCenter();return{lat:c.lat,lng:c.lng};};
+LMap.prototype.getBounds=function(){var b=this.gl.getBounds();return{getWest:function(){return b.getWest();},getEast:function(){return b.getEast();},getSouth:function(){return b.getSouth();},getNorth:function(){return b.getNorth();}};};
+LMap.prototype.fitBounds=function(pts,o){if(!this.gl)return this;o=o||{};var b=new ML.LngLatBounds(),n=0;
+  (Array.isArray(pts)?pts:[]).forEach(function(p){b.extend(XY(p));n++;});if(!n)return this;
+  var pd=o.padding;var pad=Array.isArray(pd)?{top:pd[1],bottom:pd[1],left:pd[0],right:pd[0]}:(typeof pd==='number'?pd:30);
+  try{this.gl.fitBounds(b,{padding:pad,maxZoom:Math.max((o.maxZoom||17)-1,2),duration:700,pitch:S3D?45:0});}catch(e){}return this;};
+LMap.prototype.invalidateSize=function(){if(this.gl)this.gl.resize();return this;};
+LMap.prototype.getContainer=function(){return this._el;};
+LMap.prototype.addLayer=function(l){l._attach(this);return this;};
+LMap.prototype.removeLayer=function(l){l._detach();return this;};
+LMap.prototype.hasLayer=function(l){if(!l)return false;if(l._k!==undefined&&l._bm!==undefined||l instanceof BaseLayer)return this._base===l._k;return l._map===this;};
+LMap.prototype.eachLayer=function(f){this._layers.slice().forEach(f);return this;};
+LMap.prototype.remove=function(){var i=MAPS.indexOf(this);if(i>=0)MAPS.splice(i,1);if(this.gl){this.gl.remove();this.gl=null;}return this;};
+LMap.prototype.togglePitch=function(on){S3D=on==null?!S3D:on;try{localStorage.setItem('spk-3d',S3D?'1':'0');}catch(e){}MAPS.forEach(function(m){if(m.gl){m.gl.easeTo({pitch:S3D?50:0,bearing:S3D?-8:0,duration:800});m._syncCtl&&m._syncCtl();}});};
+/* ปุ่ม 3D และดาวเทียม */
+function L3Ctl(m){this.m=m;}
+L3Ctl.prototype.onAdd=function(){var m=this.m,d=this._d=document.createElement('div');d.className='maplibregl-ctrl maplibregl-ctrl-group l3-ctl';
+  var b3=document.createElement('button');b3.type='button';b3.className='l3-b';b3.textContent='3D';b3.title='เอียงมุมมอง 3 มิติ / มุมบน';b3.onclick=function(){m.togglePitch();};
+  var bs=document.createElement('button');bs.type='button';bs.className='l3-b';bs.textContent='🛰️';bs.title='สลับแผนที่ถนน / ภาพถ่ายดาวเทียม';bs.onclick=function(){m.setBase(m._base==='sat'?'street':'sat');try{localStorage.setItem('spk-base',m._base);}catch(e){}};
+  d.appendChild(b3);d.appendChild(bs);m._syncCtl=function(){b3.classList.toggle('on',S3D);bs.classList.toggle('on',m._base==='sat');};m._syncCtl();return d;};
+L3Ctl.prototype.onRemove=function(){if(this._d&&this._d.parentNode)this._d.parentNode.removeChild(this._d);};
+/* ---- ชั้นข้อมูลพื้นฐาน ---- */
+function Layer(){Ev.call(this);this._map=null;this._group=null;}
+inh(Layer,Ev);
+Layer.prototype.addTo=function(t){if(t&&t.addLayer)t.addLayer(this);return this;};
+Layer.prototype.remove=function(){if(this._group)this._group.removeLayer(this);else this._detach();return this;};
+Layer.prototype._attach=function(m){if(this._map===m)return;if(this._map)this._detach();this._map=m;m._layers.push(this);if(this._add)this._add(m);};
+Layer.prototype._detach=function(){var m=this._map;if(!m)return;if(this._rem)this._rem(m);this._map=null;var i=m._layers.indexOf(this);if(i>=0)m._layers.splice(i,1);};
+Layer.prototype.bringToBack=function(){return this;};Layer.prototype.bringToFront=function(){return this;};
+Layer.prototype.bindPopup=function(c,o){this._pc=c;this._po=o||{};return this;};
+Layer.prototype.setPopupContent=function(c){this._pc=c;if(this._pop)this._pop.setHTML(this._ph());return this;};
+Layer.prototype._ph=function(){var c=this._pc;if(typeof c==='function')c=c(this);if(c&&c.nodeType)return c.outerHTML;return String(c==null?'':c);};
+Layer.prototype.bindTooltip=function(c,o){this._tc=c;this._to=o||{};return this;};
+Layer.prototype.openPopup=function(ll){var m=this._map;if(!m||!m.gl||this._pc==null)return this;var at=LL(ll||this.getLatLng());
+  if(this._pop)this._pop.remove();var self=this;this.fire('popupopen',{popup:this});
+  this._pop=new ML.Popup({maxWidth:(this._po.maxWidth||320)+'px',offset:this._popOff||8,closeOnClick:true}).setLngLat([at.lng,at.lat]).setHTML(this._ph()).addTo(m.gl);return this;};
+Layer.prototype.closePopup=function(){if(this._pop){this._pop.remove();this._pop=null;}return this;};
+/* ---- กลุ่มชั้นข้อมูล ---- */
+function Group(){Layer.call(this);this._items=[];}
+inh(Group,Layer);
+Group.prototype.addLayer=function(l){if(l._map===undefined&&!l._attach){return this;}if(this._items.indexOf(l)<0){this._items.push(l);l._group=this;}if(this._map)l._attach(this._map);return this;};
+Group.prototype.removeLayer=function(l){var i=this._items.indexOf(l);if(i>=0)this._items.splice(i,1);l._group=null;l._detach();return this;};
+Group.prototype.clearLayers=function(){this._items.slice().forEach(function(l){l._group=null;l._detach();});this._items=[];return this;};
+Group.prototype.getLayers=function(){return this._items.slice();};
+Group.prototype.eachLayer=function(f){this._items.slice().forEach(f);return this;};
+Group.prototype.hasLayer=function(l){return this._items.indexOf(l)>=0;};
+Group.prototype._add=function(m){this._items.forEach(function(l){l._attach(m);});};
+Group.prototype._rem=function(m){this._items.forEach(function(l){l._detach();});};
+Group.prototype.bringToBack=function(){return this;};
+/* ---- หมุด (DOM) ---- */
+function divIcon(o){o=o||{};return{html:o.html||'',className:o.className||'',iconSize:o.iconSize||[24,24],iconAnchor:o.iconAnchor||(o.iconSize?[o.iconSize[0]/2,o.iconSize[1]/2]:[12,12]),popupAnchor:o.popupAnchor||[0,0]};}
+function Marker(ll,o){Layer.call(this);this._ll=LL(ll);this._o=o||{};this._icon=this._o.icon||divIcon({html:'<div class="l3-pin">📍</div>',iconSize:[24,24],iconAnchor:[12,22],popupAnchor:[0,-18]});this._op=1;}
+inh(Marker,Layer);
+Marker.prototype._el=function(){var ic=this._icon,e=document.createElement('div');e.className='l3-mk '+(ic.className||'');e.style.width=ic.iconSize[0]+'px';e.style.height=ic.iconSize[1]+'px';e.innerHTML=ic.html;
+  if(this._o.title)e.title=this._o.title;e.style.opacity=this._op;var self=this;
+  if(this._o.interactive===false)e.style.pointerEvents='none';
+  e.addEventListener('click',function(ev){self.fire('click',{latlng:self._ll,originalEvent:ev,target:self});if(self._pc!=null){ev.stopPropagation();self.openPopup();}});
+  e.addEventListener('mouseenter',function(){self._tipShow();});e.addEventListener('mouseleave',function(){self._tipHide();});
+  if(this._o.keyboard!==false&&this._pc!=null){e.tabIndex=0;e.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();self.openPopup();}});}
+  return e;};
+Marker.prototype._add=function(m){if(!m.gl)return;var ic=this._icon;this._popOff=[ic.popupAnchor[0],ic.popupAnchor[1]-2];
+  this._mk=new ML.Marker({element:this._el(),anchor:'top-left',offset:[-ic.iconAnchor[0],-ic.iconAnchor[1]]}).setLngLat([this._ll.lng,this._ll.lat]).addTo(m.gl);};
+Marker.prototype._rem=function(m){if(this._mk){this._mk.remove();this._mk=null;}this.closePopup();this._tipHide();};
+Marker.prototype.getLatLng=function(){return this._ll;};
+Marker.prototype.setLatLng=function(ll){this._ll=LL(ll);if(this._mk)this._mk.setLngLat([this._ll.lng,this._ll.lat]);return this;};
+Marker.prototype.setIcon=function(ic){this._icon=ic;if(this._mk){var m=this._map;this._rem(m);this._add(m);}return this;};
+Marker.prototype.setOpacity=function(o){this._op=o;if(this._mk)this._mk.getElement().style.opacity=o;return this;};
+Marker.prototype.getElement=function(){return this._mk?this._mk.getElement():null;};
+Marker.prototype._tipShow=function(){if(this._tc==null||!this._map||!this._map.gl)return;this._tipHide();this._tip=new ML.Popup({closeButton:false,closeOnClick:false,className:'l3-tip',offset:[0,-10]}).setLngLat([this._ll.lng,this._ll.lat]).setHTML(typeof this._tc==='function'?this._tc(this):String(this._tc)).addTo(this._map.gl);};
+Marker.prototype._tipHide=function(){if(this._tip){this._tip.remove();this._tip=null;}};
+/* วงกลมเล็ก (circleMarker) = หมุด DOM */
+function CircleMarker(ll,o){Layer.call(this);this._ll=LL(ll);this._o=o||{};}
+inh(CircleMarker,Marker);
+CircleMarker.prototype._el=function(){var o=this._o,r=o.radius==null?10:o.radius,w=o.weight==null?3:o.weight,e=document.createElement('div');e.className='l3-mk l3-cm';e.style.width=e.style.height=(r*2+w)+'px';
+  e.style.borderRadius='50%';e.style.border=w+'px solid '+(o.color||'#3388ff');e.style.background=o.fillColor||o.color||'#3388ff';e.style.opacity=o.fillOpacity==null?0.2:Math.max(o.fillOpacity,0.35);e.style.boxSizing='border-box';
+  if(o.fillOpacity!=null&&o.fillOpacity<1)e.style.background=hexA(o.fillColor||o.color||'#3388ff',o.fillOpacity),e.style.opacity=1;
+  if(o.interactive===false)e.style.pointerEvents='none';else e.style.cursor='pointer';var self=this;
+  e.addEventListener('click',function(ev){self.fire('click',{latlng:self._ll,originalEvent:ev,target:self});if(self._pc!=null){ev.stopPropagation();self.openPopup();}});
+  e.addEventListener('mouseenter',function(){self._tipShow();});e.addEventListener('mouseleave',function(){self._tipHide();});return e;};
+CircleMarker.prototype._add=function(m){if(!m.gl)return;var r=(this._o.radius==null?10:this._o.radius)+(this._o.weight||3)/2;this._popOff=[0,-r];
+  this._mk=new ML.Marker({element:this._el(),anchor:'center'}).setLngLat([this._ll.lng,this._ll.lat]).addTo(m.gl);};
+CircleMarker.prototype.setStyle=function(){return this;};CircleMarker.prototype.setRadius=function(){return this;};
+function hexA(c,a){var m=/^#([0-9a-f]{6})$/i.exec(c);if(!m)return c;var n=parseInt(m[1],16);return'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')';}
+/* ---- เส้น / พื้นที่ (GeoJSON) ---- */
+function Shape(kind,pts,o){Layer.call(this);this.kind=kind;this._pts=pts;this._o=o||{};this._id='l3s'+(++uid);}
+inh(Shape,Layer);
+Shape.prototype._geo=function(){var o=this._o;if(this.kind==='line')return{type:'LineString',coordinates:this._pts.map(XY)};
+  if(this.kind==='circle'){var c=LL(this._pts),r=o.radius,n=64,ring=[];for(var i=0;i<=n;i++){var a=i/n*2*Math.PI,dx=r*Math.cos(a),dy=r*Math.sin(a);ring.push([c.lng+dx/(111320*Math.cos(c.lat*Math.PI/180)),c.lat+dy/110540]);}return{type:'Polygon',coordinates:[ring]};}
+  var ring2=this._pts.map(XY);if(ring2.length&&(ring2[0][0]!==ring2[ring2.length-1][0]||ring2[0][1]!==ring2[ring2.length-1][1]))ring2.push(ring2[0]);return{type:'Polygon',coordinates:[ring2]};};
+Shape.prototype._add=function(m){this._redraw(m);};
+Shape.prototype._redraw=function(m){var gl=m.gl;if(!gl||!m._ready)return;var o=this._o,id=this._id,self=this;
+  try{if(gl.getSource(id)){gl.getSource(id).setData({type:'Feature',properties:{},geometry:this._geo()});return;}
+  gl.addSource(id,{type:'geojson',data:{type:'Feature',properties:{},geometry:this._geo()}});
+  var col=o.color||'#3388ff',w=o.weight==null?3:o.weight,dash=o.dashArray?String(o.dashArray).split(/[ ,]+/).map(Number).filter(function(x){return x>0;}):null;
+  if(this.kind!=='line'){if(o.fill!==false)gl.addLayer({id:id+'f',type:'fill',source:id,paint:{'fill-color':o.fillColor||col,'fill-opacity':o.fillOpacity==null?0.2:o.fillOpacity}});}
+  if(o.stroke!==false&&w>0){var pa={'line-color':col,'line-width':w,'line-opacity':o.opacity==null?1:o.opacity};if(dash&&dash.length>=2)pa['line-dasharray']=dash.map(function(x){return Math.max(x/w,0.4);});
+    gl.addLayer({id:id+'l',type:'line',source:id,layout:{'line-cap':dash?'butt':'round','line-join':'round'},paint:pa});}
+  this._lids=[id+'f',id+'l'];
+  if(o.interactive!==false&&(this._pc!=null||this._tc!=null)){var lid=gl.getLayer(id+'f')?id+'f':id+'l',tip=null;
+    gl.on('click',lid,function(e){if(self._pc!=null)self.openPopup(e.lngLat);});
+    gl.on('mouseenter',lid,function(){gl.getCanvas().style.cursor='pointer';});gl.on('mouseleave',lid,function(){gl.getCanvas().style.cursor='';if(tip){tip.remove();tip=null;}});
+    if(this._tc!=null)gl.on('mousemove',lid,function(e){if(!tip)tip=new ML.Popup({closeButton:false,closeOnClick:false,className:'l3-tip',offset:[0,-6]}).addTo(gl);tip.setLngLat(e.lngLat).setHTML(typeof self._tc==='function'?self._tc(self):String(self._tc));});}
+  }catch(e){console.warn('l3 shape',e);}};
+Shape.prototype._rem=function(m){var gl=m.gl;if(!gl)return;try{[this._id+'l',this._id+'f'].forEach(function(i){if(gl.getLayer(i))gl.removeLayer(i);});if(gl.getSource(this._id))gl.removeSource(this._id);}catch(e){}this.closePopup();};
+Shape.prototype.getLatLng=function(){return LL(this.kind==='circle'?this._pts:this._pts[0]);};
+Shape.prototype.setStyle=function(){return this;};
+/* ---- ชั้นภาพ (เรดาร์ ฯลฯ) ---- */
+function Tile(url,o){Layer.call(this);this._url=url;this._o=o||{};this._id='l3t'+(++uid);this._op=this._o.opacity==null?1:this._o.opacity;}
+inh(Tile,Layer);
+Tile.prototype._add=function(m){this._redraw(m);};
+Tile.prototype._redraw=function(m){var gl=m.gl;if(!gl||!m._ready)return;var o=this._o,id=this._id;try{if(gl.getSource(id))return;
+  var u=this._url.replace('{s}','a');gl.addSource(id,{type:'raster',tiles:[u],tileSize:256,maxzoom:o.maxNativeZoom||o.maxZoom||18,scheme:o.tms?'tms':'xyz',attribution:o.attribution||''});
+  gl.addLayer({id:id,type:'raster',source:id,paint:{'raster-opacity':this._op,'raster-fade-duration':0}});}catch(e){console.warn('l3 tile',e);}};
+Tile.prototype._rem=function(m){var gl=m.gl;if(!gl)return;try{if(gl.getLayer(this._id))gl.removeLayer(this._id);if(gl.getSource(this._id))gl.removeSource(this._id);}catch(e){}};
+Tile.prototype.setOpacity=function(o){this._op=o;var m=this._map;if(m&&m.gl&&m._ready&&m.gl.getLayer(this._id))m.gl.setPaintProperty(this._id,'raster-opacity',o);return this;};
+/* แผนที่ฐานเดิม (street/esri/osm/topo/sat) → สลับสไตล์ของแผนที่ */
+function BaseLayer(k){Layer.call(this);this._k=k;}
+inh(BaseLayer,Layer);
+BaseLayer.prototype._attach=function(m){m.setBase(this._k);this._bm=m;};BaseLayer.prototype._detach=function(){};
+BaseLayer.prototype.on=function(){return this;};BaseLayer.prototype.off=function(){return this;};
+/* ---- ป๊อปอัป ---- */
+function Popup(o){Layer.call(this);this._o=o||{};this._c='';}
+inh(Popup,Layer);
+Popup.prototype.setLatLng=function(ll){this._ll=LL(ll);return this;};
+Popup.prototype.setContent=function(c){this._c=c;return this;};
+Popup.prototype.openOn=function(m){if(!m.gl)return this;if(this._p)this._p.remove();this._p=new ML.Popup({maxWidth:'320px'}).setLngLat([this._ll.lng,this._ll.lat]).setHTML(String(this._c)).addTo(m.gl);return this;};
+Popup.prototype.addTo=Popup.prototype.openOn;
+/* ---- เผยแพร่ ---- */
+window.L={map:function(i,o){return new LMap(i,o);},layerGroup:function(a){var g=new Group();(a||[]).forEach(function(x){g.addLayer(x);});return g;},featureGroup:function(a){return window.L.layerGroup(a);},
+ marker:function(ll,o){return new Marker(ll,o);},circleMarker:function(ll,o){return new CircleMarker(ll,o);},circle:function(ll,o){return new Shape('circle',ll,o);},
+ polyline:function(p,o){return new Shape('line',p,o);},polygon:function(p,o){return new Shape('poly',(p&&p[0]&&Array.isArray(p[0])&&Array.isArray(p[0][0]))?p[0]:p,o);},
+ tileLayer:function(u,o){return new Tile(u,o);},divIcon:divIcon,popup:function(o){return new Popup(o);},
+ baseLayer:function(k){return new BaseLayer(k);},glOK:GL_OK,__shim:'maplibre-3d'};
+})();
+
+</script>
 <script>
 (function(){
 "use strict";
@@ -1876,8 +2077,8 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 /* DATA_DATE: วันเวลาของข้อมูลชุดที่ฝังในไฟล์ — เปลี่ยนทุกครั้งที่อัปเดตรายวัน (รูปแบบ YYYY-MM-DDTHH:MM เวลาไทย)
    ถ้าไฟล์ใหม่กว่าข้อมูลที่บันทึกในเบราว์เซอร์ App จะใช้สถานีสูบ ระดับน้ำ และรายงานรวมจากไฟล์ ส่วนประวัติคอขวดจะรวมกัน */
 /* รุ่นของโปรแกรม: เพิ่มเลขทุกครั้งที่แก้ไข และบันทึกใน VERSION_LOG (ล่าสุดอยู่บนสุด) */
-const APP_VERSION='4.17',APP_VERSION_DATE='3 พ.ย. 2569';
-const VERSION_LOG=[['4.17','3 พ.ย. 2569','เพิ่มเมนู 14 รังสีแกมมา: ระดับรังสีแกมมาในอากาศ (µSv/h) จากเครือข่ายเฝ้าระวังของ ปส. 22 สถานี เทียบช่วงปกติ 0.01–0.3 พร้อมสถานีที่ใกล้สมุทรปราการที่สุด'],['4.16','28 ต.ค. 2569','เพิ่มเมนู 12 พยากรณ์ฝน: การ์ดรายวันถึงวันที่กำหนด (โอกาสฝน ปริมาณฝน พยากรณ์กรมอุตุฯ น้ำขึ้นสูงสุดที่คาด) กราฟฝนรายวัน และตารางรายอำเภอ ดึงพยากรณ์สดได้ · ย้ายเมนูคุณภาพอากาศเป็น 13'],['4.15','15 ต.ค. 2569','คลิปหน้าเปิดฉากใหม่ทั้งหมด (ชายฝั่งพายุ ถนนห้องแถวยามฝนตก ทะเลหน้าพระสมุทรเจดีย์ ชุมชนน้ำท่วม เมืองในหมอกฝุ่น) ตัวการ์ตูนน้องฝนตัวเดิม · ตอนจบฝุ่น PM2.5 ปลิวฟุ้งจนเป็นหมอกพร้อมข้อความเตรียมรับมือ · ข้อมูลน้ำท่วมขังบนถนน 14 ต.ค. จากข่าวและโซเชียล'],['4.14','13 ต.ค. 2569','ธีมใหม่แบบอ่อนโยน มุมโค้งมน สีพาสเทลตามสีประจำวัน ไอคอนประจำเมนู · หน้าเปิดเพิ่มฉากฝุ่น PM2.5 และตัวการ์ตูนน้องฝนแบบใหม่ (หัวโต ฮู้ดหูหมี ห่วงยาง หน้ากากกันฝุ่น) · ย้ายเมนูคุณภาพอากาศไปเป็นเมนูสุดท้าย (12)'],['4.13','13 ต.ค. 2569','เมนูคุณภาพอากาศ: เลือกแหล่งข้อมูลสถานีได้ระหว่าง Air4Thai (กรมควบคุมมลพิษ) และ IQAir (ใช้คีย์ API ของผู้ใช้ เก็บเฉพาะในเบราว์เซอร์)'],['4.12','13 ต.ค. 2569','เพิ่มเมนู 05 คุณภาพอากาศ: PM2.5 PM10 โอโซน NO₂ CO SO₂ จากสถานีกรมควบคุมมลพิษ (Air4Thai) และแบบจำลองรายอำเภอ แสดงบนแผนที่เน้นสมุทรปราการ ดึงค่าสดทุก 15 นาที พร้อมคำแนะนำสุขภาพ'],['4.11','11 ต.ค. 2569','เพิ่มหน้าเปิดแอปแบบแอนิเมชัน 4 ฉาก (ลมพายุ ฝนตกหนัก น้ำทะเลหนุน น้ำท่วม) แต่ละฉากแสดงตัวเลขจริงจาก data.json มีเด็กน้อยกางร่ม โต้คลื่น และว่ายน้ำ สีสันเปลี่ยนตามสีประจำวัน · หน้าสรุป 6 ค่า · แสดงทุกครั้งที่เปิด ข้ามได้'],['4.10','9 ต.ค. 2569','รองรับจุดประเภทซอย และจุดที่ไม่มีพิกัด (แสดงในตาราง) · เพิ่มเมนู 04 น้ำบนถนนและซอย: แผนที่จุดน้ำท่วมถนนและซอยจากข่าว ระดับคลองใกล้ถนนจากสถานีโทรมาตร และเรดาร์ฝนล่าสุด วาดใหม่อัตโนมัติทุก 1 นาที'],['4.9','8 ต.ค. 2569','ดึงค่าโทรมาตรสดจาก ThaiWater เพิ่ม: C.2 นครสวรรค์ C.3 สิงห์บุรี C.7A อ่างทอง · เพิ่มสถานีวัดระดับน้ำทะเลจริงที่ป้อมพระจุลจอมเกล้า · ข้อมูลชุด 8 ต.ค. 10:30 น.'],['4.8','7 ต.ค. 2569','แจ้งบนแผนที่เมื่อโหลดภาพพื้นหลังไม่ได้ · แก้ข้อผิดพลาดที่ทำให้คะแนนความเสี่ยงและโหมดผู้บริหารไม่แสดงผล · จัดหน้าภาพรวมใหม่ · เปลี่ยนป้ายภาษาอังกฤษเป็นไทย · ข้อมูลชุด 7 ต.ค. 10:45 น. (เขื่อนเจ้าพระยาเริ่มลดการระบาย · น้ำที่สะพานกรุงเทพสูงสุด 6 ต.ค. 1.73 ม.)'],['4.7','7 ต.ค. 2569','ใช้ data.json ชุด 7 ต.ค. 2569 08:55 น. เป็นข้อมูลฝังในแอป พร้อม Header พยากรณ์อากาศเคลื่อนไหว/วิบวับตามสีประจำวัน และปรับเมนู 01–10 เป็นเฉดสีเดียวกับธีมวัน ไล่จากเข้มไปอ่อน'],['4.6','7 ต.ค. 2569','Integrated Analysis Engine: แยกวันนี้กับ 7 วันข้างหน้าอย่างชัดเจน ประมวลผลข้อมูลคลอง ฝน น้ำทะเล น้ำเหนือ เขื่อน การระบาย ผลกระทบหน่วยบริการ ความสดข้อมูล และเพิ่ม Executive Infographic/รูปสรุป/PDF ฉบับละเอียด'],['4.5','7 ต.ค. 2569','ขยายเมนู 05 เป็นเครือข่ายแม่น้ำและเขื่อนต้นน้ำ: เพิ่มเส้นทางเขื่อนภูมิพล–ปิง, สิริกิติ์–น่าน, แควน้อย, สะแกกรัง, ป่าสัก–พระราม 6, ทางผันตะวันตก/ตะวันออก และลุ่มบางปะกง พร้อมแผนที่ การไหล และบทวิเคราะห์ผลต่อสมุทรปราการ'],['4.4','7 ต.ค. 2569','เพิ่มธีมสีประจำวันอัตโนมัติ จันทร์เหลือง อังคารชมพู พุธเขียว พฤหัสส้ม ศุกร์ฟ้า เสาร์ม่วง อาทิตย์แดง พร้อมเลือกสีเองได้ และแยกสีเมนู 01–10 ให้แตกต่างสดใส'],['4.3.2','6 ต.ค. 2569','ปรับ Header เป็น Weather Command Center: เส้นลม/ไอโซบาร์ เมฆฝน และคลื่นน้ำแบบพยากรณ์อากาศ โดยฝังกราฟิกใน HTML'],['4.3.1','6 ต.ค. 2569','เปลี่ยนชื่อเมนู 01 และหัวข้อหลักจาก ศูนย์บัญชาการ เป็น สถานการณ์น้ำ'],['4.2','6 ต.ค. 2569','แก้แผนที่ทุกเมนู: ตัด CARTO ที่ขึ้น API KEY REQUIRED ออก ใช้ OSM.DE แบบไม่ใช้ API key พร้อม fallback Esri World Street/Topo'],['4.1','6 ต.ค. 2569','อัปเดตระดับน้ำล่าสุด 08:15–08:25 น. + เปลี่ยนแผนที่ฐานทุกเมนูเป็น Esri World Street พร้อม fallback CARTO/OSM'],['4.0','6 ต.ค. 2569','Water Command Center: Early Warning · คาดการณ์ 3/6/12 ชม. · Data Health · Alert Center · Timeline · Pump Performance · Route Risk · สรุปรายอำเภอ · ผู้ช่วยวิเคราะห์ · Executive Brief · LINE/Webhook · Incident Log · ภาพภาคสนาม · Pipeline Monitor · ป้ายความน่าเชื่อถือ'],['3.22','5 ต.ค. 2569','เรดาร์ฝนแบบเคลื่อนไหว · แผนที่เจ้าพระยาแสดงทิศทางน้ำไหลและค่าตามจุดอัตโนมัติ · แผนที่สถานีสูบแสดงแนวระบายและกำลังสูบบนแผนที่'],['3.19','5 ต.ค. 2569','แก้ OSM 403 เมื่อเปิดไฟล์ตรง: ใช้ CARTO Light อัตโนมัติ และคง OSM เมื่อเปิดผ่านเว็บ'],
+const APP_VERSION='4.18',APP_VERSION_DATE='3 ธ.ค. 2569';
+const VERSION_LOG=[['4.18','3 ธ.ค. 2569','เปลี่ยนแผนที่ทุกเมนู (แผนที่ปฏิบัติการ สถานีสูบน้ำ แม่น้ำและเขื่อน น้ำบนถนน คุณภาพอากาศ ค้นหาจุดเสี่ยง) เป็นแผนที่ 3 มิติแบบ TTM_GeoType3D: เอียงมุมมอง ตึกสามมิติ ปุ่ม 3D และดาวเทียม'],['4.17','3 พ.ย. 2569','เพิ่มเมนู 14 รังสีแกมมา: ระดับรังสีแกมมาในอากาศ (µSv/h) จากเครือข่ายเฝ้าระวังของ ปส. 22 สถานี เทียบช่วงปกติ 0.01–0.3 พร้อมสถานีที่ใกล้สมุทรปราการที่สุด'],['4.16','28 ต.ค. 2569','เพิ่มเมนู 12 พยากรณ์ฝน: การ์ดรายวันถึงวันที่กำหนด (โอกาสฝน ปริมาณฝน พยากรณ์กรมอุตุฯ น้ำขึ้นสูงสุดที่คาด) กราฟฝนรายวัน และตารางรายอำเภอ ดึงพยากรณ์สดได้ · ย้ายเมนูคุณภาพอากาศเป็น 13'],['4.15','15 ต.ค. 2569','คลิปหน้าเปิดฉากใหม่ทั้งหมด (ชายฝั่งพายุ ถนนห้องแถวยามฝนตก ทะเลหน้าพระสมุทรเจดีย์ ชุมชนน้ำท่วม เมืองในหมอกฝุ่น) ตัวการ์ตูนน้องฝนตัวเดิม · ตอนจบฝุ่น PM2.5 ปลิวฟุ้งจนเป็นหมอกพร้อมข้อความเตรียมรับมือ · ข้อมูลน้ำท่วมขังบนถนน 14 ต.ค. จากข่าวและโซเชียล'],['4.14','13 ต.ค. 2569','ธีมใหม่แบบอ่อนโยน มุมโค้งมน สีพาสเทลตามสีประจำวัน ไอคอนประจำเมนู · หน้าเปิดเพิ่มฉากฝุ่น PM2.5 และตัวการ์ตูนน้องฝนแบบใหม่ (หัวโต ฮู้ดหูหมี ห่วงยาง หน้ากากกันฝุ่น) · ย้ายเมนูคุณภาพอากาศไปเป็นเมนูสุดท้าย (12)'],['4.13','13 ต.ค. 2569','เมนูคุณภาพอากาศ: เลือกแหล่งข้อมูลสถานีได้ระหว่าง Air4Thai (กรมควบคุมมลพิษ) และ IQAir (ใช้คีย์ API ของผู้ใช้ เก็บเฉพาะในเบราว์เซอร์)'],['4.12','13 ต.ค. 2569','เพิ่มเมนู 05 คุณภาพอากาศ: PM2.5 PM10 โอโซน NO₂ CO SO₂ จากสถานีกรมควบคุมมลพิษ (Air4Thai) และแบบจำลองรายอำเภอ แสดงบนแผนที่เน้นสมุทรปราการ ดึงค่าสดทุก 15 นาที พร้อมคำแนะนำสุขภาพ'],['4.11','11 ต.ค. 2569','เพิ่มหน้าเปิดแอปแบบแอนิเมชัน 4 ฉาก (ลมพายุ ฝนตกหนัก น้ำทะเลหนุน น้ำท่วม) แต่ละฉากแสดงตัวเลขจริงจาก data.json มีเด็กน้อยกางร่ม โต้คลื่น และว่ายน้ำ สีสันเปลี่ยนตามสีประจำวัน · หน้าสรุป 6 ค่า · แสดงทุกครั้งที่เปิด ข้ามได้'],['4.10','9 ต.ค. 2569','รองรับจุดประเภทซอย และจุดที่ไม่มีพิกัด (แสดงในตาราง) · เพิ่มเมนู 04 น้ำบนถนนและซอย: แผนที่จุดน้ำท่วมถนนและซอยจากข่าว ระดับคลองใกล้ถนนจากสถานีโทรมาตร และเรดาร์ฝนล่าสุด วาดใหม่อัตโนมัติทุก 1 นาที'],['4.9','8 ต.ค. 2569','ดึงค่าโทรมาตรสดจาก ThaiWater เพิ่ม: C.2 นครสวรรค์ C.3 สิงห์บุรี C.7A อ่างทอง · เพิ่มสถานีวัดระดับน้ำทะเลจริงที่ป้อมพระจุลจอมเกล้า · ข้อมูลชุด 8 ต.ค. 10:30 น.'],['4.8','7 ต.ค. 2569','แจ้งบนแผนที่เมื่อโหลดภาพพื้นหลังไม่ได้ · แก้ข้อผิดพลาดที่ทำให้คะแนนความเสี่ยงและโหมดผู้บริหารไม่แสดงผล · จัดหน้าภาพรวมใหม่ · เปลี่ยนป้ายภาษาอังกฤษเป็นไทย · ข้อมูลชุด 7 ต.ค. 10:45 น. (เขื่อนเจ้าพระยาเริ่มลดการระบาย · น้ำที่สะพานกรุงเทพสูงสุด 6 ต.ค. 1.73 ม.)'],['4.7','7 ต.ค. 2569','ใช้ data.json ชุด 7 ต.ค. 2569 08:55 น. เป็นข้อมูลฝังในแอป พร้อม Header พยากรณ์อากาศเคลื่อนไหว/วิบวับตามสีประจำวัน และปรับเมนู 01–10 เป็นเฉดสีเดียวกับธีมวัน ไล่จากเข้มไปอ่อน'],['4.6','7 ต.ค. 2569','Integrated Analysis Engine: แยกวันนี้กับ 7 วันข้างหน้าอย่างชัดเจน ประมวลผลข้อมูลคลอง ฝน น้ำทะเล น้ำเหนือ เขื่อน การระบาย ผลกระทบหน่วยบริการ ความสดข้อมูล และเพิ่ม Executive Infographic/รูปสรุป/PDF ฉบับละเอียด'],['4.5','7 ต.ค. 2569','ขยายเมนู 05 เป็นเครือข่ายแม่น้ำและเขื่อนต้นน้ำ: เพิ่มเส้นทางเขื่อนภูมิพล–ปิง, สิริกิติ์–น่าน, แควน้อย, สะแกกรัง, ป่าสัก–พระราม 6, ทางผันตะวันตก/ตะวันออก และลุ่มบางปะกง พร้อมแผนที่ การไหล และบทวิเคราะห์ผลต่อสมุทรปราการ'],['4.4','7 ต.ค. 2569','เพิ่มธีมสีประจำวันอัตโนมัติ จันทร์เหลือง อังคารชมพู พุธเขียว พฤหัสส้ม ศุกร์ฟ้า เสาร์ม่วง อาทิตย์แดง พร้อมเลือกสีเองได้ และแยกสีเมนู 01–10 ให้แตกต่างสดใส'],['4.3.2','6 ต.ค. 2569','ปรับ Header เป็น Weather Command Center: เส้นลม/ไอโซบาร์ เมฆฝน และคลื่นน้ำแบบพยากรณ์อากาศ โดยฝังกราฟิกใน HTML'],['4.3.1','6 ต.ค. 2569','เปลี่ยนชื่อเมนู 01 และหัวข้อหลักจาก ศูนย์บัญชาการ เป็น สถานการณ์น้ำ'],['4.2','6 ต.ค. 2569','แก้แผนที่ทุกเมนู: ตัด CARTO ที่ขึ้น API KEY REQUIRED ออก ใช้ OSM.DE แบบไม่ใช้ API key พร้อม fallback Esri World Street/Topo'],['4.1','6 ต.ค. 2569','อัปเดตระดับน้ำล่าสุด 08:15–08:25 น. + เปลี่ยนแผนที่ฐานทุกเมนูเป็น Esri World Street พร้อม fallback CARTO/OSM'],['4.0','6 ต.ค. 2569','Water Command Center: Early Warning · คาดการณ์ 3/6/12 ชม. · Data Health · Alert Center · Timeline · Pump Performance · Route Risk · สรุปรายอำเภอ · ผู้ช่วยวิเคราะห์ · Executive Brief · LINE/Webhook · Incident Log · ภาพภาคสนาม · Pipeline Monitor · ป้ายความน่าเชื่อถือ'],['3.22','5 ต.ค. 2569','เรดาร์ฝนแบบเคลื่อนไหว · แผนที่เจ้าพระยาแสดงทิศทางน้ำไหลและค่าตามจุดอัตโนมัติ · แผนที่สถานีสูบแสดงแนวระบายและกำลังสูบบนแผนที่'],['3.19','5 ต.ค. 2569','แก้ OSM 403 เมื่อเปิดไฟล์ตรง: ใช้ CARTO Light อัตโนมัติ และคง OSM เมื่อเปิดผ่านเว็บ'],
  ['3.18','5 ต.ค. 2569','เพิ่ม "หน่วยบริการที่เคยน้ำท่วม และสถานะล่าสุด" ตามรายงาน สสจ. ในหน้าภาพรวม โหมดผู้บริหาร ข้อความสรุป รูปสรุป และรายงาน PDF'],
  ['3.17','5 ต.ค. 2569','เพิ่มการนับสถิติการเข้าใช้ด้วย Google Analytics (จำนวนผู้เข้าชม เมนูที่เปิด โหมดผู้บริหาร) พร้อมข้อความแจ้งท้ายหน้า'],
  ['3.16','5 ต.ค. 2569','รายงาน สสจ.สมุทรปราการ 5 ต.ค. 08.00 น.: โรงพยาบาล 6 แห่งเปิดปกติ · รพ.สต. น้ำท่วมขัง 4 แห่ง ปิดให้บริการ 2 แห่ง ปักหมุดบนแผนที่แล้ว'],
@@ -1951,35 +2152,11 @@ function safeBaseKind(kind){
   if(kind==='light')kind='street';
   return MAP_TILES[kind]?kind:DEFAULT_BASE_KIND;
 }
-function liveBase(kind){
-  const s=MAP_TILES[safeBaseKind(kind)];
-  return L.tileLayer(s.url,Object.assign({keepBuffer:4,updateWhenIdle:true},s.opt));
-}
+function liveBase(kind){return L.baseLayer(safeBaseKind(kind));}
 function safeLiveBase(kind){return liveBase(kind);}
 /* ใช้ร่วมกันทุกแผนที่ย่อย: OSM.DE -> Esri Street -> Esri Topo
    ไม่มี fallback ใดที่ต้องใช้ CARTO API key */
-function resilientBase(m,kind='street'){
-  const first=safeBaseKind(kind);
-  const order=first==='sat'?['sat','esri','street','topo']:
-              first==='topo'?['topo','esri','street']:
-              first==='esri'?['esri','street','topo']:
-              ['street','esri','osm','topo'];
-  let idx=0,active=null,errs=0,ok=false,switching=false,tmr=0;
-  const put=()=>{
-    if(active){try{m.removeLayer(active);}catch(e){}}
-    const k=order[idx];active=liveBase(k);errs=0;ok=false;switching=false;
-    active.on('tileload',()=>{ok=true;});
-    active.on('tileerror',()=>{
-      errs++;
-      if(switching||ok||errs<6||idx>=order.length-1)return;
-      switching=true;idx++;setTimeout(put,0);
-    });
-    active.addTo(m);if(active.bringToBack)active.bringToBack();
-    /* รุ่น 4.13: ถ้าไม่มีแผ่นแผนที่โหลดสำเร็จใน 8 วินาที (เครือข่ายค้าง ไม่ส่ง error) ให้สลับผู้ให้บริการถัดไป */
-    clearTimeout(tmr);tmr=setTimeout(()=>{if(!ok&&!switching&&idx<order.length-1&&m.getContainer().offsetWidth){switching=true;idx++;put();}},8000);
-  };
-  put();return {get layer(){return active;},get provider(){return order[idx];}};
-}
+function resilientBase(m,kind){return {get layer(){return null;},get provider(){return 'maplibre';}};}
 const BASES={street:liveBase('street'),esri:liveBase('esri'),osm:liveBase('osm'),topo:liveBase('topo'),sat:liveBase('sat')};
 BASES[DEFAULT_BASE_KIND].addTo(map);
 let _baseTileErrors=0,_baseTileOk=false,_baseFallbackStep=0;
@@ -2005,7 +2182,7 @@ Object.values(BASES).forEach(ly=>ly.on('tileload',()=>{const d=document.getEleme
 BASES.street.on('tileload',()=>{_baseTileOk=true;});
 BASES.street.on('tileerror',()=>{_baseTileErrors++;if(_baseTileErrors>=6&&!_baseTileOk)fallbackMainBase();});
 /* รุ่น 4.13: แผนที่หลักแสดงอยู่แต่ไม่มีแผ่นแผนที่โหลดภายใน 8 วินาที ให้สลับผู้ให้บริการ */
-function mainBaseWatch(){setTimeout(()=>{const mp=document.getElementById('map');if(!mp||!mp.offsetWidth)return;const any=[...mp.querySelectorAll('.leaflet-tile-pane img')].some(i=>i.complete&&i.naturalWidth>0);if(!any&&!_baseTileOk)fallbackMainBase();},8000);}
+function mainBaseWatch(){}
 
 const pumpLayer=L.layerGroup().addTo(map);
 const markers={};const wlLayer=L.layerGroup().addTo(map);
