@@ -214,6 +214,33 @@ def scrub(t):
     return t[:80]
 
 
+DIST_ALIAS = {'บางพลีใหญ่': 'บางพลี', 'เมือง': 'เมืองสมุทรปราการ', 'nofilter': ''}
+
+
+def norm_dist(t):
+    """อำเภอที่ผู้ส่งพิมพ์: ตัด อ./อำเภอ และช่องว่าง แล้วแก้ชื่อที่เป็นตำบล/ชื่อย่อ เช่น บางพลีใหญ่ -> บางพลี"""
+    t = re.sub(r'^(อ\.|อำเภอ)\s*', '', (t or '').strip())
+    t = re.sub(r'\s+', '', t)
+    return DIST_ALIAS.get(t.lower(), t)
+
+
+def flat(t):
+    return re.sub(r'\s+', '', (t or '').translate(THD)).lower()
+
+
+def read_fixes(path):
+    """ตารางแก้เลขใบอนุญาตที่กรอกผิด (fixes.csv): ใช้เมื่อเลขที่กรอก + ชื่อ/อำเภอที่กรอกตรงตามที่ระบุทุกช่อง"""
+    if not path or not os.path.exists(path):
+        return []
+    out = []
+    for r in read_csv(path)[1:]:
+        r = (r + [''] * 5)[:5]
+        if not r[0].strip() or not r[3].strip():
+            continue
+        out.append(dict(raw=canon(r[0]), name=flat(r[1]), raw0=r[0].strip(), name0=r[1].strip(), dist=norm_dist(r[2]), to=r[3].strip(), why=r[4].strip(), n=0, last=''))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--licenses', required=True)
@@ -225,6 +252,8 @@ def main():
     ap.add_argument('--renewals-label', default='', help='ชื่อที่แสดงของไฟล์ต่ออายุ')
     ap.add_argument('--exports', action='append', default=[], help='ทะเบียนใบอนุญาตส่งออก .xlsx')
     ap.add_argument('--exports-label', default='', help='ชื่อที่แสดงของทะเบียนใบอนุญาตส่งออก')
+    ap.add_argument('--fixes', default=os.path.join(os.path.dirname(__file__), 'fixes.csv'),
+                    help='ตารางแก้เลขใบอนุญาตที่กรอกผิด (ค่าเริ่มต้น fixes.csv ข้างสคริปต์)')
     a = ap.parse_args()
 
     # ---------- ทะเบียนใบอนุญาต ----------
@@ -349,6 +378,16 @@ def main():
     C_LIC, C_SHOP, C_DIST = col('เลขที่ใบอนุญาต'), col('ชื่อสถานที่จำหน่าย'), col('สถานที่ตั้ง')
     C27, C28, C_NAME = col(r'ภท\. 27'), col(r'ภท\. 28'), col('ชื่อและนามสกุล')
     C29, C31 = col(r'ภท\.\s*29'), col(r'ภท\.\s*31')
+    FIX = read_fixes(a.fixes)
+    by_canon = collections.defaultdict(list)
+    for i, l in enumerate(L):
+        by_canon[(l['ltype'], canon(l['no']))].append(i)
+    for f in FIX:
+        t = by_canon.get((lic_type(f['to']) or LT_SALE, canon(f['to'])), [])
+        f['li'] = t[0] if len(t) == 1 else -1
+        if f['li'] < 0:
+            print('fixes.csv: ไม่พบเลขใบอนุญาต', f['to'], file=sys.stderr)
+    dist_fix = collections.Counter()
 
     # ใบส่งออก: ค้นด้วยชื่อ (ผู้ส่ง ภท.31 มักกรอกเลขใบจำหน่ายของบริษัท)
     EXP = [i for i, l in enumerate(L) if l['ltype'] == LT_EXPORT]
@@ -402,13 +441,28 @@ def main():
             if len(c2) == 1:
                 cand, how = c2, how or 'name'
         li = next(iter(cand)) if len(cand) == 1 else -1
-        stat[how if li >= 0 else ('none' if not cand else 'multi')] += 1
+        skey = how if li >= 0 else ('none' if not cand else 'multi')
+        stat[skey] += 1
         # ภท.27/28 และ 29 เป็นของใบจำหน่าย/แปรรูป: ถ้ากรอกเลขใบส่งออก ให้หาใบจำหน่ายของบริษัทเดียวกันด้วยชื่อ
         exp_li = -1
         if li >= 0 and L[li]['ltype'] == LT_EXPORT:
             exp_li = li
             li, how = (next(iter(nm)), 'name') if len(nm) == 1 else (-1, '')
             stat['exp_no'] += 1
+        # ตารางแก้เลขที่กรอกผิด (ตรวจทานด้วยคนแล้ว) ใช้แทนผลจับคู่อัตโนมัติ
+        dist = norm_dist(x[C_DIST])
+        if x[C_DIST].strip() and dist != re.sub(r'^(อ\.|อำเภอ)\s*', '', x[C_DIST].strip()).replace(' ', ''):
+            dist_fix[(x[C_DIST].strip(), dist)] += 1
+        cr = canon(raw)
+        for f in FIX:
+            if f['li'] >= 0 and f['raw'] == cr and (not f['name'] or f['name'] in flat(shop) or f['name'] in flat(comp)) \
+                    and (not f['dist'] or f['dist'] == dist):
+                stat[skey] -= 1
+                stat['fix'] += 1
+                li, how = f['li'], 'fix'
+                f['n'] += 1
+                f['last'] = max(f['last'], t.strftime('%Y-%m-%d'))
+                break
         f31 = ids(x[C31])
         e31 = []
         if f31:
@@ -433,7 +487,7 @@ def main():
         if len(same) == 1:
             fam[i] = same[0]
 
-    FL = {'num': 0, 'name': 1, 'num?': 2, 'name*': 3}
+    FL = {'num': 0, 'name': 1, 'num?': 2, 'name*': 3, 'fix': 5}
     out_s, unmatched, mism = [], [], collections.OrderedDict()
     un31 = collections.OrderedDict()
     for s in sorted(subs, key=lambda s: s['t']):
@@ -474,6 +528,8 @@ def main():
         stats=dict(rows=len(subs), **stat),
         renewLabel=a.renewals_label or ', '.join(os.path.basename(f) for f in a.renewals),
         renewals=renew_log, renewIssues=renew_issue,
+        fixes=[[f['raw0'], f['name0'] or ('อำเภอ' + f['dist'] if f['dist'] else ''), f['to'], L[f['li']]['shop'] if f['li'] >= 0 else '', f['why'], f['n'], f['last']] for f in FIX],
+        distFix=[[k[0], k[1] or '(ไม่ระบุ)', n] for k, n in dist_fix.items()],
     )
     js = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     html = open(a.html, encoding='utf-8').read()
