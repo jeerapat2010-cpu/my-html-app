@@ -7,6 +7,15 @@
       --responses responses.csv        # export CSV ของชีต "การตอบแบบฟอร์ม 1"
       --asof 2026-12-04                # วันที่ของข้อมูล (ค่าเริ่มต้น = วันนี้)
       --renewals 5.1_ต่ออายุ.xlsx --renewals 5.2_ต่ออายุ.xlsx   # (ไม่บังคับ) ไฟล์ต่ออายุใบอนุญาต
+      --exports 2.พิจารณาใบอนุญาตส่งออก.xlsx   # (ไม่บังคับ) ทะเบียนใบอนุญาตส่งออก (ชีต สสจ.สป + ออนไลน์)
+
+ทะเบียนใบอนุญาตส่งออก: ใช้คอลัมน์ "สถานะ" 1 = active, 2 = ไม่ต่ออายุ, 0 = ยกเลิก และ
+"สถานะร้าน/ฟาร์ม" เป็นประเภทสถานที่ · แถวที่ไม่มีชื่อสถานประกอบการ (เลขที่สำรองไว้) ข้ามไป
+
+แบบรายงานที่ติดตาม (คอลัมน์ในชีตคำตอบเดียวกัน):
+  ภท.27/28 = ใบจำหน่าย/แปรรูป ทุกใบ ส่งทุกเดือน
+  ภท.29    = ใบจำหน่าย/แปรรูป ที่นำช่อดอกไปแปรรูปเป็นผลิตภัณฑ์ (ร้านที่เคยส่ง ภท.29 อย่างน้อย 1 ครั้ง)
+  ภท.31    = ใบอนุญาตส่งออก ส่งทุกเดือน · ผู้ส่งมักกรอกเลขใบจำหน่าย จึงจับคู่กับใบส่งออกด้วยชื่อบริษัท
 
 ไฟล์ต่ออายุ (.xlsx ทุกชีต) ใช้ปรับวันหมดอายุของใบอนุญาตในทะเบียน โดยจับคู่ด้วย
 เลขใบอนุญาต (แยกประเภท: สป-3 = จำหน่าย/แปรรูป, สป-2 = ส่งออก) ก่อน แล้วจึงใช้ชื่อสถานประกอบการ
@@ -117,6 +126,44 @@ def read_renewals(path):
     return out
 
 
+EXP_ST = {'1': 'active', '2': 'ไม่ต่ออายุ', '0': 'ยกเลิก'}
+
+
+def read_exports(path):
+    """ทะเบียนใบอนุญาตส่งออก .xlsx (ทุกชีต) อ่านเฉพาะคอลัมน์ที่ไม่ใช่ข้อมูลบุคคล"""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    out = []
+    for ws in wb.worksheets:
+        rows = list(ws.iter_rows(values_only=True))
+        if not rows:
+            continue
+        head = [str(h or '').strip() for h in rows[0]]
+
+        def ci(*pats):
+            for p in pats:
+                for i, h in enumerate(head):
+                    if re.search(p, h):
+                        return i
+            return None
+        c_no, c_shop, c_dist = ci('^ใบอนุญาตเลขที่'), ci('ชื่อสถานประกอบการ'), ci('^อำเภอ')
+        c_iss, c_exp = ci('^ออกให้'), ci('ใบหมดอายุ$')
+        c_st, c_kind = ci('^สถานะ$'), ci('^สถานะร้าน')
+        if c_no is None or c_shop is None:
+            continue
+        for r in rows[1:]:
+            get = lambda c: str(r[c]).strip() if c is not None and c < len(r) and r[c] is not None else ''
+            no, shop = get(c_no), get(c_shop)
+            if not no or not shop:
+                continue                     # เลขที่สำรองไว้ ยังไม่มีผู้รับอนุญาต
+            stc = get(c_st).split('.')[0]
+            out.append(dict(no=no, req='', shop=shop if not PERSON.search(shop) else '(ชื่อบุคคล – ไม่แสดง)',
+                            district=get(c_dist), issued=thai_date(get(c_iss)), exp=thai_date(get(c_exp)),
+                            kind=get(c_kind), st=EXP_ST.get(stc, stc or 'ไม่ระบุ'), owner='',
+                            ltype=LT_EXPORT, renewed=None, added=False))
+    return out
+
+
 def prefix_ok(s):
     """ตัดเลขของจังหวัดอื่น/กรม (นบ-, กรม-, วป-) ออก ไม่ใช้จับคู่ด้วยเลข"""
     s = norm_no(s).lower()
@@ -176,6 +223,8 @@ def main():
     ap.add_argument('--license-label', default='', help='ชื่อที่แสดงของทะเบียนใบอนุญาต เช่น "ใบอนุญาตจำหน่ายกัญชา 25 พ.ย. 69"')
     ap.add_argument('--renewals', action='append', default=[], help='ไฟล์ต่ออายุใบอนุญาต .xlsx (ใส่ได้หลายไฟล์)')
     ap.add_argument('--renewals-label', default='', help='ชื่อที่แสดงของไฟล์ต่ออายุ')
+    ap.add_argument('--exports', action='append', default=[], help='ทะเบียนใบอนุญาตส่งออก .xlsx')
+    ap.add_argument('--exports-label', default='', help='ชื่อที่แสดงของทะเบียนใบอนุญาตส่งออก')
     a = ap.parse_args()
 
     # ---------- ทะเบียนใบอนุญาต ----------
@@ -192,6 +241,18 @@ def main():
                       issued=thai_date(x[17]), exp=thai_date(x[18]), kind=x[20].strip(),
                       st=x[21].strip(), owner=x[3].strip(),
                       ltype=lic_type(x[2]) or LT_SALE, renewed=None, added=False))
+
+    # ---------- ทะเบียนใบอนุญาตส่งออก ----------
+    exp_n = 0
+    for f in a.exports:
+        for e in read_exports(f):
+            k = (LT_EXPORT, canon(e['no']))
+            if any((l['ltype'], canon(l['no'])) == k for l in L):
+                continue
+            L.append(e)
+            exp_n += 1
+    if a.exports:
+        print('export licences:', exp_n, file=sys.stderr)
 
     # ---------- ไฟล์ต่ออายุ: ปรับวันหมดอายุ ----------
     renew_log, renew_issue = [], []
@@ -287,6 +348,22 @@ def main():
         raise SystemExit('ไม่พบคอลัมน์ ' + pat)
     C_LIC, C_SHOP, C_DIST = col('เลขที่ใบอนุญาต'), col('ชื่อสถานที่จำหน่าย'), col('สถานที่ตั้ง')
     C27, C28, C_NAME = col(r'ภท\. 27'), col(r'ภท\. 28'), col('ชื่อและนามสกุล')
+    C29, C31 = col(r'ภท\.\s*29'), col(r'ภท\.\s*31')
+
+    # ใบส่งออก: ค้นด้วยชื่อ (ผู้ส่ง ภท.31 มักกรอกเลขใบจำหน่ายของบริษัท)
+    EXP = [i for i, l in enumerate(L) if l['ltype'] == LT_EXPORT]
+
+    def exp_by_name(*names):
+        c = set()
+        for t in names:
+            for v in variants(t or ''):
+                if len(v) < 3:
+                    continue
+                for i in EXP:
+                    for w in variants(L[i]['shop']):
+                        if len(w) >= 3 and (v == w or (min(len(v), len(w)) >= 5 and (v in w or w in v))):
+                            c.add(i)
+        return c
 
     def pts(s):
         m = re.match(r'(\d+)/(\d+)/(\d{4}),?\s*(\d+):(\d+)', s.strip())
@@ -326,7 +403,22 @@ def main():
                 cand, how = c2, how or 'name'
         li = next(iter(cand)) if len(cand) == 1 else -1
         stat[how if li >= 0 else ('none' if not cand else 'multi')] += 1
-        subs.append(dict(t=t, li=li, how=how, raw=raw, shop=shop, f27=ids(x[C27]), f28=ids(x[C28])))
+        # ภท.27/28 และ 29 เป็นของใบจำหน่าย/แปรรูป: ถ้ากรอกเลขใบส่งออก ให้หาใบจำหน่ายของบริษัทเดียวกันด้วยชื่อ
+        exp_li = -1
+        if li >= 0 and L[li]['ltype'] == LT_EXPORT:
+            exp_li = li
+            li, how = (next(iter(nm)), 'name') if len(nm) == 1 else (-1, '')
+            stat['exp_no'] += 1
+        f31 = ids(x[C31])
+        e31 = []
+        if f31:
+            c = {exp_li} if exp_li >= 0 else exp_by_name(shop, comp if is_co else '',
+                                                          *((L[li]['shop'], L[li]['owner']) if li >= 0 else ()))
+            d0 = t.date()
+            c2 = {i for i in c if not L[i]['issued'] or L[i]['issued'] <= d0}
+            e31 = sorted(c2 or c)
+        subs.append(dict(t=t, li=li, how=how, raw=raw, shop=shop, f27=ids(x[C27]), f28=ids(x[C28]),
+                         f29=ids(x[C29]), f31=f31, e31=e31, comp=comp if is_co else ''))
 
     # ---------- เลือกใบอนุญาตที่สถานะ active ----------
     act = [i for i, l in enumerate(L) if l['st'] == 'active' and l['exp']]
@@ -343,12 +435,19 @@ def main():
 
     FL = {'num': 0, 'name': 1, 'num?': 2, 'name*': 3}
     out_s, unmatched, mism = [], [], collections.OrderedDict()
+    un31 = collections.OrderedDict()
     for s in sorted(subs, key=lambda s: s['t']):
         li, fl = s['li'], FL.get(s['how'], 0)
         if li >= 0 and li not in pos and li in fam:
             li, fl = fam[li], 4
         p = pos.get(li, -1) if li >= 0 else -2
-        out_s.append([s['t'].strftime('%Y-%m-%d'), p, fl, s['f27'], s['f28']])
+        p31 = sorted({pos[i] for i in s['e31'] if i in pos})
+        out_s.append([s['t'].strftime('%Y-%m-%d'), p, fl, s['f27'], s['f28'], s['f29'], s['f31'] if p31 else [], p31])
+        if s['f31'] and not p31:
+            k = scrub(s['shop']) or scrub(s['comp'])
+            u = un31.setdefault(k, [k, scrub(s['raw']), 0, '', 'ไม่พบใบส่งออกชื่อนี้' if not s['e31'] else 'ใบส่งออกไม่ active แล้ว'])
+            u[2] += 1
+            u[3] = s['t'].strftime('%Y-%m-%d')
         if li < 0:
             unmatched.append([s['t'].strftime('%Y-%m-%d'), scrub(s['raw']), scrub(s['shop'])])
         elif s['how'] in ('num?', 'name*'):
@@ -369,6 +468,8 @@ def main():
         lastSubmission=max(s['t'] for s in subs).strftime('%Y-%m-%d %H:%M'),
         licenseLabel=a.license_label or os.path.basename(a.licenses),
         lic=lic, subs=out_s, unmatched=unmatched[::-1],
+        unmatched31=sorted(un31.values(), key=lambda u: u[3], reverse=True),
+        exportLabel=a.exports_label or ', '.join(os.path.basename(f) for f in a.exports),
         mismatch=sorted(mism.values(), key=lambda m: -m[5]),
         stats=dict(rows=len(subs), **stat),
         renewLabel=a.renewals_label or ', '.join(os.path.basename(f) for f in a.renewals),
