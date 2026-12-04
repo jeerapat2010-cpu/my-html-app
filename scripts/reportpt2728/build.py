@@ -6,6 +6,12 @@
       --licenses ใบอนุญาต.csv          # ไฟล์ทะเบียนใบอนุญาต (CSV, TIS-620/CP874 หรือ UTF-8)
       --responses responses.csv        # export CSV ของชีต "การตอบแบบฟอร์ม 1"
       --asof 2026-12-04                # วันที่ของข้อมูล (ค่าเริ่มต้น = วันนี้)
+      --renewals 5.1_ต่ออายุ.xlsx --renewals 5.2_ต่ออายุ.xlsx   # (ไม่บังคับ) ไฟล์ต่ออายุใบอนุญาต
+
+ไฟล์ต่ออายุ (.xlsx ทุกชีต) ใช้ปรับวันหมดอายุของใบอนุญาตในทะเบียน โดยจับคู่ด้วย
+เลขใบอนุญาต (แยกประเภท: สป-3 = จำหน่าย/แปรรูป, สป-2 = ส่งออก) ก่อน แล้วจึงใช้ชื่อสถานประกอบการ
+ใบอนุญาตที่ไม่อยู่ในทะเบียน (เช่น เลข กรม-3-xxx หรือใบอนุญาตส่งออก) จะเพิ่มเข้าไปใหม่
+ผลการจับคู่ทั้งหมดแสดงในหัวข้อ "คุณภาพข้อมูล" ของหน้าเว็บ
 
 สคริปต์จะเขียนข้อมูลลงใน ReportPT2728.html ระหว่างแท็ก <script id="pt-data">
 ข้อมูลที่ฝังมีเฉพาะ เลขใบอนุญาต ชื่อสถานประกอบการ อำเภอ ประเภท วันหมดอายุ
@@ -56,6 +62,58 @@ def keys_of(s):
         m2 = re.match(r'^[^\d]*3(\d{2,3})/(25\d\d)', s)   # สป3157/2566 -> 157/2566
         if m2:
             out.append(f'{int(m2.group(1))}/{m2.group(2)}')
+    return out
+
+
+LT_SALE, LT_EXPORT = 'S', 'E'      # ประเภทใบอนุญาต: จำหน่าย/แปรรูป, ส่งออก
+
+
+def lic_type(s):
+    """ประเภทจากเลขใบอนุญาต สป-2-x = ส่งออก, สป-3-x = จำหน่าย/แปรรูป, อื่นๆ = None"""
+    m = re.match(r'^\D*?[-.\s]*0?([23])[-\s]', norm_no(s) + ' ')
+    return {'2': LT_EXPORT, '3': LT_SALE}.get(m.group(1)) if m else None
+
+
+def canon(s):
+    """เลขใบอนุญาตแบบมาตรฐาน: สป-03-16/2565 -> สป-3-16/2565"""
+    s = norm_no(s).lower().replace('.', '')
+    m = re.match(r'^(\D+?)-?0*(\d+)-0*(\d+)/(25\d\d)$', s)
+    return f'{m.group(1)}-{m.group(2)}-{m.group(3)}/{m.group(4)}' if m else s
+
+
+def read_renewals(path):
+    """อ่านไฟล์ต่ออายุ .xlsx: คืน list ของ dict (no, shop, district, ltype, renewed, exp, sheet)
+    อ่านเฉพาะคอลัมน์ที่ไม่ใช่ข้อมูลบุคคล"""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    out = []
+    for ws in wb.worksheets:
+        rows = list(ws.iter_rows(values_only=True))
+        if not rows:
+            continue
+        head = [str(h or '').strip() for h in rows[0]]
+
+        def ci(*pats):
+            for p in pats:
+                for i, h in enumerate(head):
+                    if re.search(p, h):
+                        return i
+            return None
+        c_no, c_shop, c_dist = ci('^ใบอนุญาตเลขที่'), ci('ชื่อสถานประกอบการ'), ci('^อำเภอ')
+        c_for, c_exp = ci('^ให้เพื่อ'), ci('หมดอายุ')
+        c_ren = ci('ต่ออายุวันที่', 'ออกให้')
+        if c_no is None or c_exp is None:
+            continue
+        for r in rows[1:]:
+            get = lambda c: str(r[c]).strip() if c is not None and c < len(r) and r[c] is not None else ''
+            no = get(c_no)
+            if not no:
+                continue
+            purpose = get(c_for)
+            lt = LT_EXPORT if 'ส่งออก' in purpose else LT_SALE if re.search('จำหน่าย|แปรรูป', purpose) else lic_type(no)
+            out.append(dict(no=no, shop=get(c_shop), district=get(c_dist), ltype=lt or LT_SALE,
+                            renewed=thai_date(get(c_ren)), exp=thai_date(get(c_exp)),
+                            sheet=f'{os.path.basename(path)} / {ws.title}'))
     return out
 
 
@@ -116,6 +174,8 @@ def main():
     ap.add_argument('--asof', default=datetime.date.today().isoformat())
     ap.add_argument('--html', default=os.path.join(os.path.dirname(__file__), '..', '..', 'ReportPT2728.html'))
     ap.add_argument('--license-label', default='', help='ชื่อที่แสดงของทะเบียนใบอนุญาต เช่น "ใบอนุญาตจำหน่ายกัญชา 25 พ.ย. 69"')
+    ap.add_argument('--renewals', action='append', default=[], help='ไฟล์ต่ออายุใบอนุญาต .xlsx (ใส่ได้หลายไฟล์)')
+    ap.add_argument('--renewals-label', default='', help='ชื่อที่แสดงของไฟล์ต่ออายุ')
     a = ap.parse_args()
 
     # ---------- ทะเบียนใบอนุญาต ----------
@@ -130,14 +190,67 @@ def main():
         seen.add(k)
         L.append(dict(no=x[2].strip(), req=x[1].strip(), shop=x[6].strip(), district=x[12].strip(),
                       issued=thai_date(x[17]), exp=thai_date(x[18]), kind=x[20].strip(),
-                      st=x[21].strip(), owner=x[3].strip()))
+                      st=x[21].strip(), owner=x[3].strip(),
+                      ltype=lic_type(x[2]) or LT_SALE, renewed=None, added=False))
+
+    # ---------- ไฟล์ต่ออายุ: ปรับวันหมดอายุ ----------
+    renew_log, renew_issue = [], []
+    if a.renewals:
+        byc = collections.defaultdict(list)
+        for i, l in enumerate(L):
+            byc[(l['ltype'], canon(l['no']))].append(i)
+        hit = {}
+        seen_r = {}
+        for r in [r for f in a.renewals for r in read_renewals(f)]:
+            key = (r['ltype'], canon(r['no']))
+            shop = r['shop'] if not PERSON.search(r['shop']) else '(ชื่อบุคคล – ไม่แสดง)'
+            if key in seen_r:
+                renew_issue.append([r['no'], shop, 'เลขใบอนุญาตซ้ำในไฟล์ต่ออายุ (ใช้แถวแรก)', r['sheet']])
+                continue
+            seen_r[key] = r
+            if not r['exp']:
+                renew_issue.append([r['no'], shop, 'ไม่มีวันหมดอายุใหม่ ไม่ได้ปรับ', r['sheet']])
+                continue
+            cand, how = byc.get(key, []), 'num'
+            if len(cand) == 1 and sim(r['shop'], L[cand[0]]['shop']) < 0.6:
+                renew_issue.append([r['no'], shop, f'เลขตรงแต่ชื่อในทะเบียนคือ "{L[cand[0]]["shop"]}" ไม่ได้ปรับ', r['sheet']])
+                continue
+            if not cand:
+                cand = [i for i, l in enumerate(L) if l['ltype'] == r['ltype'] and l['st'] == 'active'
+                        and nname(l['shop']) == nname(r['shop']) and canon(l['no']).split('/')[-1] == canon(r['no']).split('/')[-1]]
+                how = 'name'
+            if len(cand) > 1:
+                renew_issue.append([r['no'], shop, 'พบในทะเบียนมากกว่า 1 ใบ ไม่ได้ปรับ', r['sheet']])
+                continue
+            if cand:
+                i = cand[0]
+                l = L[i]
+                if i in hit:
+                    renew_issue.append([r['no'], shop, f'ใบอนุญาต {l["no"]} ถูกปรับไปแล้วจากแถวอื่น', r['sheet']])
+                    continue
+                hit[i] = 1
+                old = l['exp']
+                if l['st'] != 'active':
+                    renew_issue.append([r['no'], shop, f'ทะเบียนระบุสถานะ "{l["st"]}" แต่มีการต่ออายุ ปรับเป็น active', r['sheet']])
+                l.update(exp=r['exp'], renewed=r['renewed'] or True, st='active')
+                renew_log.append([l['no'], l['shop'], l['ltype'], old.isoformat() if old else '', r['exp'].isoformat(), how])
+            else:
+                L.append(dict(no=r['no'], req='', shop=shop, district=r['district'], issued=None, exp=r['exp'],
+                              kind='', st='active', owner='', ltype=r['ltype'], renewed=r['renewed'] or True, added=True))
+                renew_log.append([r['no'], shop, r['ltype'], '', r['exp'].isoformat(), 'add'])
+        print('renewals: applied', len(renew_log), 'issues', len(renew_issue), file=sys.stderr)
 
     byk = collections.defaultdict(dict)
     byn = collections.defaultdict(dict)
     for i, l in enumerate(L):
+        pre = 'E' if l['ltype'] == LT_EXPORT else ''
         for s in (l['no'], l['req']):
+            if l['added'] and not prefix_ok(s):
+                continue                 # เลข กรม-3-xxx ไม่ใช้จับคู่ด้วยเลข (ใช้ชื่อแทน)
             for k in keys_of(s):
-                byk[k][i] = l
+                byk[pre + k][i] = l
+        if pre:
+            continue                     # ใบส่งออกของบริษัทเดียวกับใบจำหน่าย: ไม่ใช้ชื่อจับคู่ เพื่อไม่ให้ชนกัน
         for v in variants(l['shop']):
             byn[v][i] = l
         if re.search('บริษัท|จำกัด|ห้างหุ้นส่วน', l['owner']):
@@ -187,7 +300,8 @@ def main():
         t = pts(x[0])
         cand, how = {}, ''
         if prefix_ok(raw):
-            for k in keys_of(raw):
+            pre = 'E' if lic_type(raw) == LT_EXPORT else ''
+            for k in [pre + k for k in keys_of(raw)]:
                 if k in byk:
                     cand, how = byk[k], 'num'
                     break
@@ -223,7 +337,7 @@ def main():
     for i, l in enumerate(L):
         if i in pos:
             continue
-        same = [j for j in act if nname(L[j]['shop']) and nname(L[j]['shop']) == nname(l['shop'])]
+        same = [j for j in act if L[j]['ltype'] == l['ltype'] and nname(L[j]['shop']) and nname(L[j]['shop']) == nname(l['shop'])]
         if len(same) == 1:
             fam[i] = same[0]
 
@@ -247,7 +361,8 @@ def main():
     for i in act:
         l = L[i]
         lic.append([l['no'], l['shop'] if l['shop'] not in ('', '-') else '(ไม่ระบุชื่อสถานประกอบการ)',
-                    l['district'], l['kind'], l['exp'].isoformat(), l['issued'].isoformat() if l['issued'] else ''])
+                    l['district'], l['kind'], l['exp'].isoformat(), l['issued'].isoformat() if l['issued'] else '',
+                    l['ltype'], (l['renewed'].isoformat() if isinstance(l['renewed'], datetime.date) else '1') if l['renewed'] else ''])
 
     data = dict(
         asof=a.asof,
@@ -256,6 +371,8 @@ def main():
         lic=lic, subs=out_s, unmatched=unmatched[::-1],
         mismatch=sorted(mism.values(), key=lambda m: -m[5]),
         stats=dict(rows=len(subs), **stat),
+        renewLabel=a.renewals_label or ', '.join(os.path.basename(f) for f in a.renewals),
+        renewals=renew_log, renewIssues=renew_issue,
     )
     js = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     html = open(a.html, encoding='utf-8').read()
