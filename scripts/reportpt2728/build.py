@@ -241,21 +241,9 @@ def read_fixes(path):
     return out
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--licenses', required=True)
-    ap.add_argument('--responses', required=True)
-    ap.add_argument('--asof', default=datetime.date.today().isoformat())
-    ap.add_argument('--html', default=os.path.join(os.path.dirname(__file__), '..', '..', 'ReportPT2728.html'))
-    ap.add_argument('--license-label', default='', help='ชื่อที่แสดงของทะเบียนใบอนุญาต เช่น "ใบอนุญาตจำหน่ายกัญชา 25 พ.ย. 69"')
-    ap.add_argument('--renewals', action='append', default=[], help='ไฟล์ต่ออายุใบอนุญาต .xlsx (ใส่ได้หลายไฟล์)')
-    ap.add_argument('--renewals-label', default='', help='ชื่อที่แสดงของไฟล์ต่ออายุ')
-    ap.add_argument('--exports', action='append', default=[], help='ทะเบียนใบอนุญาตส่งออก .xlsx')
-    ap.add_argument('--exports-label', default='', help='ชื่อที่แสดงของทะเบียนใบอนุญาตส่งออก')
-    ap.add_argument('--fixes', default=os.path.join(os.path.dirname(__file__), 'fixes.csv'),
-                    help='ตารางแก้เลขใบอนุญาตที่กรอกผิด (ค่าเริ่มต้น fixes.csv ข้างสคริปต์)')
-    a = ap.parse_args()
-
+def load_register(a):
+    """ทะเบียนใบอนุญาตจำหน่าย/แปรรูป + ทะเบียนส่งออก + ปรับวันหมดอายุจากไฟล์ต่ออายุ
+    คืน (L, renew_log, renew_issue) ใช้ร่วมกันใน main และ register_summary"""
     # ---------- ทะเบียนใบอนุญาต ----------
     L = []
     seen = set()
@@ -329,6 +317,38 @@ def main():
                               kind='', st='active', owner='', ltype=r['ltype'], renewed=r['renewed'] or True, added=True))
                 renew_log.append([r['no'], shop, r['ltype'], '', r['exp'].isoformat(), 'add'])
         print('renewals: applied', len(renew_log), 'issues', len(renew_issue), file=sys.stderr)
+    return L, renew_log, renew_issue
+
+
+def register_summary(L):
+    """ทะเบียนทุกใบ (รวมหมดอายุ/ไม่ต่ออายุ/ยกเลิก) แบบไม่มีชื่อ/เลขใบ/ข้อมูลบุคคล สำหรับเมนูสรุปจำนวนใบอนุญาต
+    แถวละ [ประเภท S/E, อำเภอ, ประเภทสถานที่, วันออก, วันหมดอายุ, สถานะทะเบียน, ต่ออายุ]"""
+    out = []
+    for l in L:
+        rn = l['renewed']
+        out.append([l['ltype'], l['district'], l['kind'], l['issued'].isoformat() if l['issued'] else '',
+                    l['exp'].isoformat() if l['exp'] else '', l['st'] or 'ไม่ระบุ',
+                    (rn.isoformat() if isinstance(rn, datetime.date) else '1') if rn else ''])
+    out.sort()
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--licenses', required=True)
+    ap.add_argument('--responses', required=True)
+    ap.add_argument('--asof', default=datetime.date.today().isoformat())
+    ap.add_argument('--html', default=os.path.join(os.path.dirname(__file__), '..', '..', 'ReportPT2728.html'))
+    ap.add_argument('--license-label', default='', help='ชื่อที่แสดงของทะเบียนใบอนุญาต เช่น "ใบอนุญาตจำหน่ายกัญชา 25 พ.ย. 69"')
+    ap.add_argument('--renewals', action='append', default=[], help='ไฟล์ต่ออายุใบอนุญาต .xlsx (ใส่ได้หลายไฟล์)')
+    ap.add_argument('--renewals-label', default='', help='ชื่อที่แสดงของไฟล์ต่ออายุ')
+    ap.add_argument('--exports', action='append', default=[], help='ทะเบียนใบอนุญาตส่งออก .xlsx')
+    ap.add_argument('--exports-label', default='', help='ชื่อที่แสดงของทะเบียนใบอนุญาตส่งออก')
+    ap.add_argument('--fixes', default=os.path.join(os.path.dirname(__file__), 'fixes.csv'),
+                    help='ตารางแก้เลขใบอนุญาตที่กรอกผิด (ค่าเริ่มต้น fixes.csv ข้างสคริปต์)')
+    a = ap.parse_args()
+
+    L, renew_log, renew_issue = load_register(a)
 
     byk = collections.defaultdict(dict)
     byn = collections.defaultdict(dict)
@@ -528,6 +548,7 @@ def main():
         stats=dict(rows=len(subs), **stat),
         renewLabel=a.renewals_label or ', '.join(os.path.basename(f) for f in a.renewals),
         renewals=renew_log, renewIssues=renew_issue,
+        reg=register_summary(L),
         fixes=[[f['raw0'], f['name0'] or ('อำเภอ' + f['dist'] if f['dist'] else ''), f['to'], L[f['li']]['shop'] if f['li'] >= 0 else '', f['why'], f['n'], f['last']] for f in FIX],
         distFix=[[k[0], k[1] or '(ไม่ระบุ)', n] for k, n in dist_fix.items()],
     )
