@@ -26,12 +26,16 @@ for q in QUERIES:
         errs += 1; print('query failed:', q, repr(e)[:100])
 if errs == len(QUERIES) and old:
     print('ดึงไม่ได้ทั้งหมด — คงไฟล์เดิม'); raise SystemExit(0)
-seen, items = set(), []
-for it in sorted(new, key=lambda x: x['date'], reverse=True) + old:
+# ข่าวที่เพิ่มเอง = ลิงก์ตรงของสำนักข่าว (ไม่ใช่ news.google.com) — เก็บไว้ 30 วัน ไม่นับรวมในโควตา 40 ข่าวของบอท
+cutoff = (datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))) - datetime.timedelta(days=30)).strftime('%Y-%m-%d')
+manual = [it for it in old if not it['url'].startswith('https://news.google.com/') and it.get('date', '') >= cutoff]
+seen = {it['title'][:60] for it in manual}
+auto = []
+for it in sorted(new, key=lambda x: x['date'], reverse=True) + [i for i in old if i['url'].startswith('https://news.google.com/')]:
     k = it['title'][:60]
     if k in seen: continue
-    seen.add(k); items.append(it)
-items = items[:40]
+    seen.add(k); auto.append(it)
+items = sorted(manual + auto[:40], key=lambda x: x.get('date', ''), reverse=True)
 json.dump({'updated': datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).isoformat(timespec='seconds'),
            'items': items}, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print('news items:', len(items))
