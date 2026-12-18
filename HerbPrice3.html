@@ -1948,8 +1948,8 @@ html:not(#_) .present-auto-btn.active{background:var(--lx-pri)!important;box-sha
 <!-- Settings / PIN Modal -->
 <script>
 /* ================= DATA LAYER ================= */
-const APP_VERSION = "12.36.0";
-const APP_UPDATED = "18 ธันวาคม 2569 เวลา 14:55 น.";
+const APP_VERSION = "12.36.1";
+const APP_UPDATED = "18 ธันวาคม 2569 เวลา 15:10 น.";
 const DATA_REVISION = "2569-12-01-bangsaothong-v2";
 const SMJ_REVISION = "2569-12-01-smj-fy70-v2";
 const DISTRICTS = ["เมืองสมุทรปราการ","บางบ่อ","บางพลี","พระประแดง","พระสมุทรเจดีย์","บางเสาธง"];
@@ -2763,10 +2763,17 @@ const TAG_KEY = 'herbPriceCatalog_itemTags_v1';
 const TAG_DEFS = [{key:'NLEM', label:'บัญชียาหลักแห่งชาติ'},{key:'KPI', label:'ตัวชี้วัด KPI แพทย์แผนไทย'}];
 const STALE_MONTHS = 12;
 function loadItemTags(){ try{ return JSON.parse(localStorage.getItem(TAG_KEY)||'{}')||{}; }catch(e){ return {}; } }
-function getItemTags(item){ return loadItemTags()[item] || []; }
+function nhsoAutoNLEM(item){ try{ const x=nhsoPart(item); return !!x && (x.part===1 || x.sure); }catch(e){ return false; } }
+// ป้าย NLEM: ติ๊กอัตโนมัติเมื่อยาอยู่ในส่วนที่ 1 / ส่วนที่ 3 (บัญชียาหลักแห่งชาติ) — ผู้ใช้เอาติ๊กออกเองได้ (เก็บเป็น -NLEM)
+function getItemTags(item){
+  const t=(loadItemTags()[item]||[]).filter(k=>k!=='-NLEM'), off=(loadItemTags()[item]||[]).includes('-NLEM');
+  if(!off && !t.includes('NLEM') && nhsoAutoNLEM(item)) t.unshift('NLEM');
+  return t;
+}
 function setItemTag(item, key, on){
   const all = loadItemTags(); const cur = new Set(all[item]||[]);
-  if(on) cur.add(key); else cur.delete(key);
+  if(key==='NLEM'){ if(on){ cur.delete('-NLEM'); cur.add('NLEM'); } else { cur.delete('NLEM'); if(nhsoAutoNLEM(item)) cur.add('-NLEM'); } }
+  else if(on) cur.add(key); else cur.delete(key);
   if(cur.size) all[item]=[...cur]; else delete all[item];
   try{ localStorage.setItem(TAG_KEY, JSON.stringify(all)); }catch(e){}
 }
@@ -4083,7 +4090,7 @@ function openDetail(itemName){
   const vcol = dtVendorColors(rows);
   const curTags = getItemTags(itemName);
   const tagBox = `<div class="tag-box no-print"><b>🏷 ป้ายกำกับรายการ:</b>${TAG_DEFS.map(t=>`<label><input type="checkbox" class="item-tag-cb" data-tag="${t.key}" ${curTags.includes(t.key)?'checked':''}> ${t.label}</label>`).join('')}<button class="btn btn-outline btn-sm" id="btnOpenMerge" style="margin-left:auto">🔗 รวมกับรายการอื่น</button></div>`;
-  body.innerHTML = `
+  body.innerHTML = nhsoDetailHTML(itemName) + `
     ${tagBox}
     ${rows.some(r=>r.history&&r.history.length)?'<div class="old-legend"><span><i style="background:rgba(46,125,50,.25)"></i>ข้อมูลล่าสุด (ใช้ประมวลผลสรุปทั้งหมด)</span><span><i style="background:repeating-linear-gradient(135deg,#bbb 0 4px,#ddd 4px 8px)"></i>ข้อมูลเก่า — มีข้อมูลใหม่ทดแทนแล้ว ไม่นำมาประมวลผล</span></div>':''}
     ${basisNote}
@@ -4459,7 +4466,7 @@ function renderAnalyticsPage(list, groups){
   if(v==='overview'){
     const sv = computeSavings(groups), AM = anaModel(), NAR = buildNarrative(AM);
     const insights = generateInsights(list, groups);
-    body.innerHTML = nhsoDetailHTML(itemName) + `<div class="a-page">
+    body.innerHTML = `<div class="a-page">
       <div class="a-page-head"><div><h2>ภาพรวมสำหรับผู้บริหาร</h2><p>สรุปข้อค้นพบสำคัญและศักยภาพในการประหยัดงบ</p></div>
         <button class="btn btn-gold btn-sm no-print" onclick="printWithCover('รายงานภาพรวม-สรุปสำหรับผู้บริหาร')">⎙ พิมพ์ / PDF</button></div>
       <div class="insight-banner">
@@ -6066,22 +6073,23 @@ function nhsoPart(item){
 }
 function nhsoBadge(item){
   const x=nhsoPart(item); if(!x) return '';
-  if(x.part===1) return `<span class="nhso-badge p1" title="สปสช. ส่วนที่ 1 (ยา 32 กลุ่ม/47 รายการ) จ่าย ${NHSO70.rate1} บาท/Point ตามรายการบริการต่อ course · กลุ่มยา: ${x.group} · อาการ: ${x.sym}">💰 ส่วนที่ 1</span>`;
-  return `<span class="nhso-badge p3${x.sure?'':' unsure'}" title="สปสช. ส่วนที่ 3 (ยาในบัญชียาหลักฯ ที่เหลือ) จ่ายตามระบบ Point ภายใต้งบเหมา (Global budget) · กลุ่มยา: ${x.group}${x.sure?'':' · ⚠ รอเทียบกับประกาศฉบับทางการ'}">ส่วนที่ 3${x.sure?'':'?'}</span>`;
+  if(x.part===1) return `<span class="nhso-badge p1" title="ปีงบ 70 · สปสช. ส่วนที่ 1 = ยาสมุนไพรโรคที่พบบ่อยและกัญชาทางการแพทย์ (32 กลุ่ม/47 รายการ) จ่าย ${NHSO70.rate1} บาท/Point ตามรายการบริการต่อ course · กลุ่มยา: ${x.group} · อาการ: ${x.sym}">💰 ส่วนที่ 1 · ปี 70</span>`;
+  return `<span class="nhso-badge p3${x.sure?'':' unsure'}" title="ปีงบ 70 · สปสช. ส่วนที่ 3 = ยาในบัญชียาหลักแห่งชาติด้านสมุนไพรที่เหลือจากส่วนที่ 1 (55 กลุ่ม/56 รายการ) จ่ายตามระบบ Point ภายใต้งบเหมา (Global budget) · กลุ่มยา: ${x.group}${x.sure?'':' · ⚠ รอเทียบกับประกาศฉบับทางการ'}">ส่วนที่ 3${x.sure?'':'?'} · ปี 70</span>`;
 }
 function nhsoDetailHTML(item){
   const x=nhsoPart(item);
   if(!x) return `<div class="nhso-box none"><b>สปสช. ปีงบ 70:</b> ยังไม่พบรายการนี้ในรายชื่อส่วนที่ 1 / ส่วนที่ 3 ที่ตรวจเทียบได้ (อาจเป็นยานอกบัญชียาหลักแห่งชาติ จ่ายตามเงื่อนไขอื่น)</div>`;
-  if(x.part===1) return `<div class="nhso-box p1"><b>💰 สปสช. ปีงบ 70 · ส่วนที่ 1</b> — ยาสมุนไพรที่ใช้กับโรคที่พบบ่อยและกัญชาทางการแพทย์ (32 กลุ่ม 47 รายการ)<br>กลุ่มยา: <b>${x.group}</b> · กลุ่มอาการ: <b>${x.sym}</b><br>จ่ายตามรายการบริการต่อ course การรักษา ภายใต้ระบบคะแนน Point ละ <b>${NHSO70.rate1} บาท</b> (ไม่หักจากงบเหมาจ่ายรายหัว OP)</div>`;
-  return `<div class="nhso-box p3"><b>สปสช. ปีงบ 70 · ส่วนที่ 3</b> — ยาในบัญชียาหลักแห่งชาติที่เหลือจากส่วนที่ 1 (55 กลุ่ม 56 รายการ)<br>กลุ่มยา: <b>${x.group}</b>${x.sure?'':' · <span style="color:#B8542F">⚠ จัดกลุ่มโดยเทียบชื่อยา รอตรวจกับประกาศทางการ</span>'}<br>จ่ายตามรายการบริการต่อ course ด้วยระบบ Point ภายใต้การบริหารวงเงินแบบมีเพดาน — อัตรา Point ไม่คงที่ (ปีงบ 69 เฉลี่ยประมาณ ${NHSO70.rate3Ref} บาท/Point)</div>`;
+  if(x.part===1) return `<div class="nhso-box p1"><b>💰 สปสช. ปีงบ 70 · ส่วนที่ 1</b> — ยาสมุนไพรที่ใช้กับโรคที่พบบ่อยและกัญชาทางการแพทย์ (32 กลุ่ม 47 รายการ)<br>กลุ่มยา: <b>${x.group}</b> · กลุ่มอาการ: <b>${x.sym}</b><br>จ่ายตามรายการบริการต่อ course การรักษา ภายใต้ระบบคะแนน Point ละ <b>${NHSO70.rate1} บาท</b> (ไม่หักจากงบเหมาจ่ายรายหัว OP)<br>✅ เป็นยาในบัญชียาหลักแห่งชาติ (ติ๊กป้าย "บัญชียาหลักแห่งชาติ" ให้อัตโนมัติ)</div>`;
+  return `<div class="nhso-box p3"><b>สปสช. ปีงบ 70 · ส่วนที่ 3</b> — ยาในบัญชียาหลักแห่งชาติที่เหลือจากส่วนที่ 1 (55 กลุ่ม 56 รายการ)<br>กลุ่มยา: <b>${x.group}</b>${x.sure?'':' · <span style="color:#B8542F">⚠ จัดกลุ่มโดยเทียบชื่อยา รอตรวจกับประกาศทางการ</span>'}<br>จ่ายตามรายการบริการต่อ course ด้วยระบบ Point ภายใต้การบริหารวงเงินแบบมีเพดาน — อัตรา Point ไม่คงที่ (ปีงบ 69 เฉลี่ยประมาณ ${NHSO70.rate3Ref} บาท/Point)<br>${x.sure?'✅ เป็นยาในบัญชียาหลักแห่งชาติ (ติ๊กป้าย "บัญชียาหลักแห่งชาติ" ให้อัตโนมัติ)':'⚠ คาดว่าอยู่ในบัญชียาหลักแห่งชาติ — ยังไม่ติ๊กอัตโนมัติ รอตรวจกับประกาศ'}</div>`;
 }
 function nhsoPanelHTML(){
-  return `<details class="nhso-panel no-print"><summary>💰 เกณฑ์การจ่ายยาสมุนไพรในบัญชียาหลักแห่งชาติ ของ สปสช. ปีงบ 70 (เหมาจ่ายตามผลงานบริการ 3 ส่วน)</summary>
+  return `<details class="nhso-panel no-print"><summary>💰 ส่วนที่ 1 / 2 / 3 คืออะไร — เกณฑ์การจ่ายยาสมุนไพรในบัญชียาหลักแห่งชาติ ของ สปสช. ปีงบ 70 (เหมาจ่ายตามผลงานบริการ 3 ส่วน)</summary>
   <div class="nhso-grid">
     <div class="nhso-c p1"><b>ส่วนที่ 1</b><span>ยาสมุนไพรที่ใช้กับโรคที่พบบ่อย (Common disease) และกัญชาทางการแพทย์ — <b>32 กลุ่ม 47 รายการ</b></span><em>จ่ายตามรายการบริการต่อ course ระบบ Point ภายใต้ Global budget · <b>Point ละ ${NHSO70.rate1} บาท</b></em></div>
     <div class="nhso-c p2"><b>ส่วนที่ 2</b><span>เหมาจ่ายเพิ่มเติมตามเกณฑ์ผลลัพธ์บริการ — <b>ไม่เกิน ${NHSO70.top2} ล้านบาท</b></span><em>สำหรับหน่วยบริการที่ใช้สมุนไพรทดแทนยาแผนปัจจุบันได้ 100% ตามเกณฑ์ของกรมการแพทย์แผนไทยฯ (ดูเมนู "ยาสมุนไพรทดแทน")</em></div>
     <div class="nhso-c p3"><b>ส่วนที่ 3</b><span>ยาสมุนไพรในบัญชียาหลักแห่งชาติ รายการที่เหลือจากส่วนที่ 1 — <b>55 กลุ่ม 56 รายการ</b></span><em>จ่ายตามรายการบริการต่อ course ระบบ Point ภายใต้ Global budget (อัตราต่อ Point ไม่คงที่)</em></div>
   </div>
+  <div class="nhso-note" style="padding-bottom:4px">☑ ยาที่อยู่ในส่วนที่ 1 และส่วนที่ 3 คือยาในบัญชียาหลักแห่งชาติ — ระบบติ๊กป้าย "บัญชียาหลักแห่งชาติ" (NLEM) ให้อัตโนมัติ เอาติ๊กออกเองได้ในหน้ารายละเอียดยา</div>
   <div class="nhso-note">ที่มา: สไลด์ สปสช. "บริการยาสมุนไพรในบัญชียาหลักแห่งชาติ ปีงบ 70" · รายชื่อ 32 กลุ่มยา/10 กลุ่มอาการ จากประกาศ สธ./กรมการแพทย์แผนไทยฯ · ป้าย <b>💰 ส่วนที่ 1</b> / <b>ส่วนที่ 3</b> ในแคตตาล็อกจับคู่จากชื่อยา (ส่วนที่ 3 ที่มี "?" = คาดว่าอยู่ในบัญชี รอเทียบประกาศ) · ค่า Point ต่อ course ของแต่ละรายการยังไม่ได้นำเข้า (รอตาราง Fee schedule ปีงบ 70)</div></details>`;
 }
 function nhsoInsight(){
