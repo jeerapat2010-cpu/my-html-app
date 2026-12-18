@@ -1251,6 +1251,7 @@ html.dark-mode .dl .px{color:#BCA799}
 .nhso-badge.p3.unsure{border-style:dashed;opacity:.85}
 .nhso-box{margin:0 0 12px;padding:10px 14px;border-radius:12px;font-size:13px;line-height:1.6;border:1px solid #E0D3C8;background:#FBF6F2}
 .nhso-box.p1{background:linear-gradient(180deg,#FFF3E4,#FCE3C8);border-color:#E6B98F}
+.nhso-box.subst{background:#EAF3FB;border-color:#BBD8F2;color:#1F4E7A}
 .nhso-box.none{color:#7F6B5E}
 .nhso-panel{margin:0 0 12px;border:1px solid #D5C9BD;border-radius:14px;background:linear-gradient(180deg,#fbf6f2,#eee4dd);box-shadow:inset 0 1px 0 #fff,0 6px 14px -8px rgba(110,84,64,.3);padding:0 14px}
 .nhso-panel summary{cursor:pointer;font-weight:700;padding:11px 0;color:#4a2a1c}
@@ -1260,6 +1261,7 @@ html.dark-mode .dl .px{color:#BCA799}
 .nhso-c.p1{background:#FFF3E4;border-color:#E6B98F}.nhso-c.p2{background:#F7EBDD}
 .nhso-note{font-size:12px;color:#7F6B5E;padding:0 0 12px;line-height:1.6}
 html.dark-mode .nhso-box,html.dark-mode .nhso-panel,html.dark-mode .nhso-c{background:#2a1f19;border-color:#4a392f;color:#f1e3d6}
+html.dark-mode .nhso-box.subst{background:#1d2a38;border-color:#35506b;color:#cfe3f7}
 html.dark-mode .nhso-box.p1,html.dark-mode .nhso-c.p1{background:#3a2418}
 html.dark-mode .nhso-badge.p1{background:#4a2a1c;color:#f0c08f;border-color:#8f4e2b}
 html.dark-mode .nhso-badge.p3{background:#3a2c24;color:#d9c3b0;border-color:#4a392f}
@@ -1948,8 +1950,8 @@ html:not(#_) .present-auto-btn.active{background:var(--lx-pri)!important;box-sha
 <!-- Settings / PIN Modal -->
 <script>
 /* ================= DATA LAYER ================= */
-const APP_VERSION = "12.36.1";
-const APP_UPDATED = "18 ธันวาคม 2569 เวลา 15:10 น.";
+const APP_VERSION = "12.36.2";
+const APP_UPDATED = "18 ธันวาคม 2569 เวลา 15:25 น.";
 const DATA_REVISION = "2569-12-01-bangsaothong-v2";
 const SMJ_REVISION = "2569-12-01-smj-fy70-v2";
 const DISTRICTS = ["เมืองสมุทรปราการ","บางบ่อ","บางพลี","พระประแดง","พระสมุทรเจดีย์","บางเสาธง"];
@@ -4090,7 +4092,7 @@ function openDetail(itemName){
   const vcol = dtVendorColors(rows);
   const curTags = getItemTags(itemName);
   const tagBox = `<div class="tag-box no-print"><b>🏷 ป้ายกำกับรายการ:</b>${TAG_DEFS.map(t=>`<label><input type="checkbox" class="item-tag-cb" data-tag="${t.key}" ${curTags.includes(t.key)?'checked':''}> ${t.label}</label>`).join('')}<button class="btn btn-outline btn-sm" id="btnOpenMerge" style="margin-left:auto">🔗 รวมกับรายการอื่น</button></div>`;
-  body.innerHTML = nhsoDetailHTML(itemName) + `
+  body.innerHTML = nhsoDetailHTML(itemName) + substDetailHTML(itemName) + `
     ${tagBox}
     ${rows.some(r=>r.history&&r.history.length)?'<div class="old-legend"><span><i style="background:rgba(46,125,50,.25)"></i>ข้อมูลล่าสุด (ใช้ประมวลผลสรุปทั้งหมด)</span><span><i style="background:repeating-linear-gradient(135deg,#bbb 0 4px,#ddd 4px 8px)"></i>ข้อมูลเก่า — มีข้อมูลใหม่ทดแทนแล้ว ไม่นำมาประมวลผล</span></div>':''}
     ${basisNote}
@@ -6034,13 +6036,32 @@ function substRows(fy){
 // รพ.ที่มีประกาศปีงบ 70 ของตนเอง: เทียบกับปีงบ 69 ว่าเพิ่ม/ลดรายการใด
 function substDiff(h){ const a=substOwn(h,69).map(r=>r.herb), b=substOwn(h,70).map(r=>r.herb); return {added:b.filter(x=>!a.includes(x)), removed:a.filter(x=>!b.includes(x))}; }
 function substItems(herb){ const re=SUBST_HERBS[herb]; return re? [...new Set(records.map(r=>r.item))].filter(i=>re.test(i)) : []; }
+function substFy70(item){
+  const hs=Object.keys(SUBST_HERBS).filter(k=>SUBST_HERBS[k].test(item)); if(!hs.length) return [];
+  const m={};
+  substRows(70).filter(r=>hs.includes(r.herb)).forEach(r=>{ const o=(m[r.h]=m[r.h]||{h:r.h,cur:[],src:r.src,status:r.status}); if(r.cur&&!o.cur.includes(r.cur)) o.cur.push(r.cur); });
+  return Object.values(m);
+}
 function substBadge(item){
   const hs=Object.keys(SUBST_HERBS).filter(k=>SUBST_HERBS[k].test(item)); if(!hs.length) return '';
+  const sh=h=>h.replace('โรงพยาบาล','รพ.');
+  const r70=substFy70(item);
+  if(r70.length){
+    const tip=r70.map(o=>`${sh(o.h)} (ทดแทน ${o.cur.join(', ')||'-'})`).join(' · ');
+    return `<span class="subst-badge" title="ยาสมุนไพรทดแทนยาแผนปัจจุบัน ปีงบ 70 — ${String(tip).replace(/"/g,'&quot;')}">🔁 ทดแทน ปี 70 · ${r70.length} รพ.</span>`;
+  }
   const rs=SUBST_DATA.filter(r=>hs.includes(r.herb)); if(!rs.length) return '';
-  const tip=[...new Set(rs.map(r=>r.cur))].join(', ')+' · '+[...new Set(rs.map(r=>r.h.replace('โรงพยาบาล','รพ.')))].join(', ');
-  return `<span class="subst-badge" title="ยาสมุนไพรทดแทนยาแผนปัจจุบัน: ${String(tip).replace(/"/g,'&quot;')}">🔁 ทดแทน</span>`;
+  const tip=[...new Set(rs.map(r=>r.cur))].join(', ')+' · '+[...new Set(rs.map(r=>sh(r.h)))].join(', ');
+  return `<span class="subst-badge" title="ยาสมุนไพรทดแทนยาแผนปัจจุบัน (ข้อมูลปีงบ 69): ${String(tip).replace(/"/g,'&quot;')}">🔁 ทดแทน</span>`;
 }
-
+function substDetailHTML(item){
+  const r70=substFy70(item); if(!r70.length) return '';
+  const sh=h=>h.replace('โรงพยาบาล','รพ.');
+  const stTxt=o=>o.status==='pending'?'<span style="color:#B8542F">รอยืนยัน</span>':(o.src==='own'?'ตามประกาศปีงบ 70 ของ รพ.':'ใช้ข้อมูลปี 69 ต่อเนื่อง');
+  const has=h=>records.some(x=>x.hospital===h&&x.item===item);
+  return `<div class="nhso-box subst"><b>🔁 ยาสมุนไพรทดแทนยาแผนปัจจุบัน ปีงบ 70</b> — ${r70.length} โรงพยาบาล<br>`+
+    r70.map(o=>`• <b>${sh(o.h)}</b> ทดแทน ${o.cur.join(', ')||'-'} · ${stTxt(o)}${has(o.h)?'':' · <span style="color:#B8542F">⚠ ไม่มีราคาซื้อยานี้ในแคตตาล็อกของ รพ.นี้</span>'}`).join('<br>')+`</div>`;
+}
 /* ================= v12.36 สปสช. ปีงบ 70: ส่วนที่ 1 (32 กลุ่ม/47 รายการ) • ส่วนที่ 2 • ส่วนที่ 3 ================= */
 const NHSO70 = {rate1:1, rate3Ref:0.275, top2:60};
 const NHSO_SYM = {m:'ปวดกล้ามเนื้อและปวดข้อ', f:'ไข้หวัด/โควิด 19', b:'ท้องอืด ท้องเฟ้อ', c:'ท้องผูก/ริดสีดวงทวารหนัก', d:'วิงเวียน/คลื่นไส้ อาเจียน', n:'ชาจากอัมพฤกษ์-อัมพาต', k:'ผิวหนัง/แผล', s:'ท้องเสีย (ไม่ติดเชื้อ)', a:'เบื่ออาหาร', z:'นอนไม่หลับ'};
