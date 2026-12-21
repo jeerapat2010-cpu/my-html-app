@@ -530,7 +530,9 @@ async function loadModels(){
         const obj=await mod.ObjectDetector.createFromOptions(fs,{baseOptions:{modelAssetPath:OBJ_URL[cfg.obj],delegate},runningMode:'IMAGE',scoreThreshold:0.22,maxResults:80,categoryAllowlist:['person','cell phone','laptop','book']});
         return {pose,obj};
       };
-      let m;try{m=await mk('GPU');models.delegate='GPU'}catch(e){console.warn('GPU delegate failed, using CPU',e);m=await mk('CPU');models.delegate='CPU'}
+      let gl=null;try{gl=document.createElement('canvas').getContext('webgl2')}catch(e){}
+      const want=(gl&&!models.forceCPU)?'GPU':'CPU';
+      let m;try{m=await mk(want);models.delegate=want}catch(e){if(want==='CPU')throw e;console.warn('GPU delegate failed, using CPU',e);m=await mk('CPU');models.delegate='CPU'}
       try{models.pose&&models.pose.close();models.obj&&models.obj.close()}catch(e){}
       models.pose=m.pose;models.obj=m.obj;models.ready=true;models.key=key;
     }finally{$('loadBox').style.display='none';models.loading=null}
@@ -636,6 +638,15 @@ function tilesFor(W,H){
   return out;
 }
 async function analyzeOnce(src,W,H){
+  try{return runAnalysis(src,W,H)}
+  catch(e){
+    if(models.delegate!=='GPU')throw e;
+    console.warn('GPU inference failed, switching to CPU',e);
+    models.forceCPU=true;models.ready=false;models.key='';await loadModels();
+    return runAnalysis(src,W,H);
+  }
+}
+function runAnalysis(src,W,H){
   if(!W||!H)throw new Error('ยังไม่มีภาพ');
   const MAXW=1920,sc=Math.min(1,MAXW/W);
   frameCv.width=Math.round(W*sc);frameCv.height=Math.round(H*sc);
