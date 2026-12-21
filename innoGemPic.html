@@ -781,7 +781,7 @@ body.dark #root div[style*="background: rgb(255, 255, 255)"][style*="border-radi
 .w70-icbtn { border:1px solid #dcefea; background:#fff; border-radius:8px; padding:3px 7px; margin:0 2px; cursor:pointer; }
 /* แผนที่ 3D */
 .w70-mapwrap { position:relative; height:min(70vh,640px); min-height:420px; border-radius:22px; overflow:hidden; border:1px solid #e1efec; box-shadow: inset 0 1px 0 #fff, 0 20px 36px -20px rgba(47,127,124,.5), 0 3px 8px rgba(47,127,124,.08); background:#f3f6f2; }
-.w70-map { position:absolute; inset:0; }
+.w70-mapwrap .w70-map, .w70-mapwrap .w70-map.maplibregl-map { position:absolute !important; top:0; left:0; right:0; bottom:0; width:100%; height:100%; }
 .w70-mapmsg { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#4d7f7b; font-weight:700; background:linear-gradient(180deg,#f8fbfa,#f3f7f4); z-index:2; }
 .w70-legend { position:absolute; left:12px; bottom:12px; z-index:3; display:flex; flex-wrap:wrap; gap:8px; padding:8px 12px; border-radius:14px; background:rgba(255,255,255,.9); box-shadow:0 8px 18px -10px rgba(47,127,124,.6); font-size:11.5px; color:#3f6563; font-weight:700; max-width:calc(100% - 24px); }
 .w70-legend i { display:inline-block; width:12px; height:12px; border-radius:4px; margin-right:5px; vertical-align:-1px; box-shadow: inset 0 -2px 0 rgba(0,0,0,.12); }
@@ -795,7 +795,7 @@ body.dark #root div[style*="background: rgb(255, 255, 255)"][style*="border-radi
 .w70-pop em { display:block; font-style:normal; color:#cf7b55; font-weight:800; font-size:12.5px; margin:3px 0 6px; }
 .w70-pop button { border:1px solid #d3eae5; border-bottom:3px solid #bcdcd6; background:linear-gradient(180deg,#fff,#eef7f5); color:#3f6f6b; border-radius:10px; padding:4px 10px; font:700 12px 'Sarabun',sans-serif; cursor:pointer; }
 .maplibregl-popup-content { border-radius:14px !important; box-shadow:0 14px 28px -12px rgba(47,127,124,.55) !important; }
-/* ปุ่มไล่สีพาสเทลมีเงาวาว · v2.2 */
+/* ปุ่มไล่สีพาสเทลมีเงาวาว · v2.3 */
 #root button:not([class*="maplibregl"]) { position: relative; }
 #root button:not([class*="maplibregl"]):not(.w70-ybtn)::before { content:""; position:absolute; left:7%; right:7%; top:2px; height:46%; border-radius:inherit; background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,0)); pointer-events:none; }
 #root button:not([class*="maplibregl"]):not(.w70-ybtn)::after { content:""; position:absolute; inset:0; border-radius:inherit; background:radial-gradient(120% 80% at 85% 110%, rgba(255,255,255,.35), rgba(255,255,255,0) 55%); pointer-events:none; }
@@ -2277,10 +2277,10 @@ INITIAL_ITEMS.forEach(x => { if (!x.image) { x.image = embeddedImage69(x.id); if
 
 // ===== WISDOM Ver.70 : รองรับปีงบ 2569 / 2570 (เพิ่มเมื่อ 21 ธ.ค. 2569) =====
 let CUR_YEAR = "2569";
-const APP_VERSION = "v2.2 (Ver.70)";
-const APP_UPDATED = "21 ธ.ค. 2569 เวลา 14:10 น.";
+const APP_VERSION = "v2.3 (Ver.70)";
+const APP_UPDATED = "21 ธ.ค. 2569 เวลา 14:12 น.";
 const STORAGE_KEY_70 = "wisdom_2570_data";
-const WHATSNEW_KEY = "wisdom_whatsnew_v2_2";
+const WHATSNEW_KEY = "wisdom_whatsnew_v2_3";
 const AMPHOE_LIST = ["เมือง", "บางพลี", "บางบ่อ", "บางเสาธง", "พระประแดง", "พระสมุทรเจดีย์"];
 const Y69C = "#5cb5af";
 const Y70C = "#e08a63";
@@ -2820,19 +2820,19 @@ const GeoMap3D = ({ items, items69, items70, year, onSelect, darkMode }) => {
   const [cmp, setCmp] = useState(false);
   const [d3, setD3] = useState(true);
   const [spin, setSpin] = useState(false);
-  const [legacy, setLegacy] = useState(false);
+  const [retry, setRetry] = useState(0);
   const has70 = items70.length > 0;
   const showCmp = cmp && has70;
   const live = useRef({});
   live.current = { items, items69, items70, onSelect };
   const located = (arr, yr) => arr.map(it => ({ it, yr, ...geoLocate(it) }));
-  const mpp = () => {
+  const zf = () => {
     const z = mapRef.current ? mapRef.current.getZoom() : 9.6;
-    return 156543.03 * Math.cos(13.6 * Math.PI / 180) / Math.pow(2, z);
+    return Math.max(0.35, Math.min(1.6, Math.pow(2, (13.5 - z) * 0.5) * 0.8));
   };
   const buildCols = () => {
-    const m = mpp();
-    const half = 7 * m;
+    const f = zf();
+    const half = 170 * f;
     const rows = showCmp ? located(items69, "2569").concat(located(items70, "2570")) : located(items, year);
     const slot = {};
     const feats = [];
@@ -2842,9 +2842,9 @@ const GeoMap3D = ({ items, items69, items70, year, onSelect, darkMode }) => {
       const ang = (n - 1) * 2.1, rad = n === 1 ? 0 : (2.6 + 0.4 * n) * half / 110540;
       const lat = r.ll[0] + Math.sin(ang) * rad, lng = r.ll[1] + Math.cos(ang) * rad;
       const sc = getScore(r.it);
-      const ht = sc * 1.5 * m;
+      const ht = (80 + sc * 28) * f;
       feats.push({ type: "Feature", properties: { id: r.it.id, yr: r.yr, h: ht, b: 0, c: showCmp ? (r.yr === "2569" ? Y69C : Y70C) : GRADE_PASTEL(sc) }, geometry: { type: "Polygon", coordinates: geoSquare(lng, lat, half) } });
-      feats.push({ type: "Feature", properties: { id: r.it.id, yr: r.yr, h: ht + 4 * m, b: ht, c: "#ffffff" }, geometry: { type: "Polygon", coordinates: geoSquare(lng, lat, half * 1.12) } });
+      feats.push({ type: "Feature", properties: { id: r.it.id, yr: r.yr, h: ht + 70 * f, b: ht, c: "#ffffff" }, geometry: { type: "Polygon", coordinates: geoSquare(lng, lat, half * 1.12) } });
     });
     return { type: "FeatureCollection", features: feats };
   };
@@ -2855,7 +2855,7 @@ const GeoMap3D = ({ items, items69, items70, year, onSelect, darkMode }) => {
       type: "FeatureCollection", features: fc.features.map(f => {
         const arr = base.filter(x => geoDistOf(x.amphoe) === f.properties.d);
         const a = avgOf(arr);
-        return { ...f, properties: { ...f.properties, n: arr.length, a: a == null ? 0 : +a.toFixed(1), h: (3 + arr.length * 5) * mpp() } };
+        return { ...f, properties: { ...f.properties, n: arr.length, a: a == null ? 0 : +a.toFixed(1), h: (40 + arr.length * 70) * zf() } };
       })
     };
   };
@@ -2879,7 +2879,6 @@ const GeoMap3D = ({ items, items69, items70, year, onSelect, darkMode }) => {
     });
   };
   useEffect(() => {
-    if (legacy) return;
     if (!glSupported()) { setStatus("nogl"); return; }
     let cancelled = false;
     loadMapLibre().then(ml => {
@@ -2915,6 +2914,8 @@ const GeoMap3D = ({ items, items69, items70, year, onSelect, darkMode }) => {
         map.on("mouseenter", "w70cols", () => { map.getCanvas().style.cursor = "pointer"; });
         map.on("mouseleave", "w70cols", () => { map.getCanvas().style.cursor = ""; });
         map.on("zoomend", () => { try { if (refreshRef.current) refreshRef.current(); } catch (e) {} });
+        map.resize();
+        setTimeout(() => { try { map.resize(); } catch (e) {} }, 400);
         setStatus("ready");
         refresh();
         } catch (err) {
@@ -2930,7 +2931,7 @@ const GeoMap3D = ({ items, items69, items70, year, onSelect, darkMode }) => {
       labelRef.current = [];
       if (mapRef.current) { try { mapRef.current.remove(); } catch (e) {} mapRef.current = null; }
     };
-  }, [legacy]);
+  }, [retry]);
   refreshRef.current = refresh;
   useEffect(() => { if (status === "ready") refresh(); }, [status, mode, cmp, year, items, items69, items70]);
   useEffect(() => {
@@ -2945,7 +2946,6 @@ const GeoMap3D = ({ items, items69, items70, year, onSelect, darkMode }) => {
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [spin, status]);
-  if (legacy) return h("div", null, h("div", { style: { marginBottom: 10 } }, h("button", { type: "button", onClick: () => { setLegacy(false); setStatus("loading"); }, style: pillBtn(true, "#3f918c") }, "🗺️ กลับไปแผนที่ 3D")), h(DistrictHeatMap, { items, darkMode }));
   const reset = () => { const map = mapRef.current; if (map) map.flyTo({ center: [100.66, 13.6], zoom: 9.6, pitch: d3 ? 55 : 0, bearing: d3 ? -14 : 0, duration: 1200 }); };
   const located0 = (showCmp ? items69.concat(items70) : items).map(geoLocate);
   const approx = located0.filter(x => x.how === "อำเภอ" || x.how === "ไม่พบ").length;
@@ -2958,11 +2958,10 @@ const GeoMap3D = ({ items, items69, items70, year, onSelect, darkMode }) => {
         has70 && h("button", { type: "button", onClick: () => setCmp(c => !c), style: pillBtn(cmp, Y70C) }, "⚖️ เทียบ 69/70"),
         h("button", { type: "button", onClick: () => setD3(v => !v), style: pillBtn(d3, "#3f918c") }, d3 ? "🧊 3D" : "🗺️ 2D"),
         h("button", { type: "button", onClick: () => setSpin(v => !v), style: pillBtn(spin, "#3f918c") }, spin ? "⏸ หยุดหมุน" : "🔄 หมุนชม"),
-        h("button", { type: "button", onClick: reset, style: pillBtn(false, "#3f918c") }, "🎯 กลับมุมเดิม"),
-        h("button", { type: "button", onClick: () => setLegacy(true), style: pillBtn(false, "#3f918c") }, "แผนที่แบบเดิม"))),
+        h("button", { type: "button", onClick: reset, style: pillBtn(false, "#3f918c") }, "🎯 กลับมุมเดิม"))),
     h("div", { className: "w70-mapwrap" },
       h("div", { ref: boxRef, className: "w70-map" }),
-      status !== "ready" && h("div", { className: "w70-mapmsg" }, status === "loading" ? "กำลังโหลดแผนที่ 3D…" : status === "nogl" ? "เครื่องนี้แสดงกราฟิก 3D (WebGL) ไม่ได้" : "โหลดแผนที่ 3D ไม่ได้ ต้องต่ออินเทอร์เน็ต", status !== "loading" && h("button", { type: "button", onClick: () => setLegacy(true), style: { ...pillBtn(true, "#3f918c"), marginTop: 10 } }, "ใช้แผนที่แบบเดิม")),
+      status !== "ready" && h("div", { className: "w70-mapmsg" }, status === "loading" ? "กำลังโหลดแผนที่ 3D…" : status === "nogl" ? "เครื่องนี้แสดงกราฟิก 3D (WebGL) ไม่ได้" : "โหลดแผนที่ 3D ไม่ได้ ต้องต่ออินเทอร์เน็ต", status !== "loading" && h("button", { type: "button", onClick: () => { setStatus("loading"); setRetry(n => n + 1); }, style: { ...pillBtn(true, "#3f918c"), marginTop: 10 } }, "🔄 ลองโหลดใหม่")),
       h("div", { className: "w70-legend" }, showCmp ? [["ปี 2569", Y69C], ["ปี 2570", Y70C]].map(([l, c]) => h("span", { key: l }, h("i", { style: { background: c } }), l)) : [["ดีเด่น ≥85", GRADE_PASTEL(90)], ["ดี 75–84", GRADE_PASTEL(80)], ["พอใช้ 65–74", GRADE_PASTEL(70)], ["ต้องพัฒนา <65", GRADE_PASTEL(50)]].map(([l, c]) => h("span", { key: l }, h("i", { style: { background: c } }), l)))),
     approx > 0 && h("div", { style: { fontSize: 11.5, color: "#8a7a6a", marginTop: 6 } }, "ℹ️ มี ", approx, " ผลงานที่หาพิกัดหน่วยบริการไม่เจอ จึงวางไว้กลางอำเภอ"));
 };
@@ -2978,7 +2977,7 @@ class MapBoundary extends React.Component {
     try { console.warn("GeoMap3D", e); } catch (x) {}
   }
   render() {
-    if (this.state.err) return h("div", null, h("div", { style: { fontSize: 12.5, color: "#8a7a6a", marginBottom: 8 } }, "ℹ️ แผนที่ 3D แสดงไม่ได้บนเครื่องนี้ จึงใช้แผนที่แบบเดิมแทน"), h(DistrictHeatMap, { items: this.props.items, darkMode: this.props.darkMode }));
+    if (this.state.err) return h("div", { style: raised({ padding: 24, textAlign: "center", color: "#6b8f8c" }) }, "แผนที่ 3D แสดงไม่ได้บนเครื่องนี้ ลองเปิดด้วย Chrome หรือ Edge รุ่นใหม่ค่ะ");
     return h(GeoMap3D, this.props);
   }
 }
@@ -10445,7 +10444,7 @@ window.addEventListener('load',fit);window.addEventListener('resize',fit);setTim
 @media print{#ttmAppInfoBtn,#ttmAppInfoBox{display:none!important}}
 </style>
 <button id="ttmAppInfoBtn" type="button" title="เกี่ยวกับแอป" aria-label="เกี่ยวกับแอป" aria-expanded="false" aria-controls="ttmAppInfoBox">ℹ️</button>
-<div id="ttmAppInfoBox" role="dialog" aria-label="เกี่ยวกับแอป"><b>เกี่ยวกับแอป</b><br>จัดทำโดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ<br>เวอร์ชัน v2.2 (Ver.70) · อัปเดต 21 ธ.ค. 2569 เวลา 14:10 น.<br>🆕 รองรับปีงบ 2570 · เทียบ 2 ปี · IRL/เรดาร์ · แผนที่ GeoType 3D · ฝังรูปผลิตภัณฑ์ปี 69</div>
+<div id="ttmAppInfoBox" role="dialog" aria-label="เกี่ยวกับแอป"><b>เกี่ยวกับแอป</b><br>จัดทำโดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ<br>เวอร์ชัน v2.3 (Ver.70) · อัปเดต 21 ธ.ค. 2569 เวลา 14:12 น.<br>🆕 รองรับปีงบ 2570 · เทียบ 2 ปี · IRL/เรดาร์ · แผนที่ GeoType 3D · ฝังรูปผลิตภัณฑ์ปี 69</div>
 <script>
 (function(){var b=document.getElementById('ttmAppInfoBtn'),x=document.getElementById('ttmAppInfoBox');if(!b||!x)return;
 function place(){try{var p=document.getElementById('ttmPortalBack');if(!p)return;var r=p.getBoundingClientRect();if(!r.width)return;var H=window.innerHeight;b.style.left=(r.right+8)+'px';b.style.bottom=Math.max(6,H-r.bottom+(r.height-b.offsetHeight)/2)+'px';x.style.bottom=(H-r.top+10)+'px';x.style.left=Math.max(12,r.left)+'px';}catch(e){}}
