@@ -299,7 +299,7 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
 
   <div class="grid2">
     <section class="card" id="secMap">
-      <h2>🗺️ แผนที่ 3 มิติ <small>ผิวน้ำเจ้าพระยายกตัวตามระดับน้ำ เกิน 3 ม. ล้นตลิ่ง คลื่นสีขาวไหลเข้าตอนน้ำขึ้น ไหลออกตอนน้ำลง มีเรือแล่นตามสเกล</small></h2>
+      <h2>🗺️ แผนที่ 3 มิติ <small>ผิวน้ำเจ้าพระยายกตัวตามระดับน้ำ เกิน 3 ม. ล้นตลิ่ง คลื่นสีขาวไหลเข้าตอนน้ำขึ้น ไหลออกตอนน้ำลง มีเรือแล่น (ขยาย 5 เท่าจากขนาดจริงให้เห็นชัด)</small></h2>
       <div id="map"><div class="mapclock" id="mapClock"></div><div class="nogl" id="nogl">เครื่องนี้แสดงแผนที่ 3 มิติไม่ได้ (ไม่มี WebGL) ข้อมูลส่วนอื่นยังใช้ได้ตามปกติค่ะ</div></div>
       <div class="maptools">
         <button class="pill sm on" id="b3d">🧊 3 มิติ</button>
@@ -438,7 +438,7 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
 
 <script>
 'use strict';
-var APP_VER='1.9', APP_UPD='23 ธ.ค. 2569 เวลา 04:21 น.';
+var APP_VER='1.10', APP_UPD='23 ธ.ค. 2569 เวลา 04:29 น.';
 document.querySelectorAll('.js-ver').forEach(function(e){e.textContent=APP_VER});
 document.querySelectorAll('.js-upd').forEach(function(e){e.textContent=APP_UPD});
 var $=function(id){return document.getElementById(id)};
@@ -767,9 +767,10 @@ var BOATS=[
  {k:'sail',s0:17600,dir:1,v:2.5,off:240},{k:'speed',s0:7200,dir:-1,v:12,off:170},
  {k:'longtail',s0:900,dir:1,v:6,off:230,loop:[200,3800]},{k:'longtail',s0:3200,dir:-1,v:6,off:210,loop:[600,4600]},
  {k:'ferry',ferry:0},{k:'ferry',ferry:0.55}];
-var BOAT_K=40, MINPX=14, animOn=false, animLast=0, wavePhase=0, crestT=0, BM=[];
+var BOAT_K=40, BOAT_X=5, MINPX=14*5,   // BOAT_X: ขยายเรือ 5 เท่าจากขนาดจริงตามที่พี่จีขอ
+ animOn=false, animLast=0, wavePhase=0, crestT=0, BM=[];
 function mPerPx(){ return 40075016.686*Math.cos(map.getCenter().lat*Math.PI/180)/(512*Math.pow(2,map.getZoom())); }
-function boatSize(kind){ var b=BOATKIND[kind], mpp=mPerPx(), lp=b.L/mpp, wp=b.W/mpp, f=lp<MINPX?MINPX/lp:1; return {h:lp*f*1.4,w:Math.max(3,wp*f),up:f>1}; }
+function boatSize(kind){ var b=BOATKIND[kind], mpp=mPerPx(), lp=b.L*BOAT_X/mpp, wp=b.W*BOAT_X/mpp, f=lp<MINPX?MINPX/lp:1; return {h:lp*f*1.4,w:Math.max(3,wp*f),up:f>1}; }
 function boatPos(bt,tsec){
   if(bt.ferry!=null){ var per=600, ph=((tsec/per)+bt.ferry)%1, leg=ph<0.5?ph*2:(1-ph)*2, e=leg<0.12?0:leg>0.88?1:(leg-0.12)/0.76, A=toXY(PIERS.psc), B=toXY(PIERS.pk);
     var x=A[0]+(B[0]-A[0])*e, y=A[1]+(B[1]-A[1])*e, toPk=ph<0.5, brg=(Math.atan2(toPk?B[0]-A[0]:A[0]-B[0],toPk?B[1]-A[1]:A[1]-B[1])*180/Math.PI+360)%360; return {ll:toLL(x,y),brg:brg}; }
@@ -791,7 +792,7 @@ function animFrame(ts){ if(!animOn) return; requestAnimationFrame(animFrame);
   var t=animFrame._vt, r=animFrame._r;
   wavePhase+= (r>0?-1:1)*(25+Math.min(Math.abs(r)*6000,140))*dt;   // น้ำขึ้น = คลื่นไหลเข้า (ทวนจากทะเลขึ้นเหนือ) · น้ำลง = ไหลออก
   crestT+=dt; if(crestT>0.09){ crestT=0; try{ var h=riverPaint(t).h; map.getSource('crest').setData(crestFC(h)); map.setPaintProperty('crest','fill-extrusion-height',h+0.6); map.setPaintProperty('crest','fill-extrusion-base',Math.max(0,h-0.1)); }catch(e){} }
-  var tsec=ts/1000; BM.forEach(function(m){ var p=m.tow?boatPos(m.bt,tsec-35/(m.bt.v*BOAT_K)):boatPos(m.bt,tsec), z=boatSize(m.kind);
+  var tsec=ts/1000; BM.forEach(function(m){ var p=m.tow?boatPos(m.bt,tsec-40*BOAT_X/(m.bt.v*BOAT_K)):boatPos(m.bt,tsec), z=boatSize(m.kind);
     m.mk.setLngLat(p.ll); m.mk.setRotation(p.brg); m.el.style.width=z.w.toFixed(1)+'px'; m.el.style.height=z.h.toFixed(1)+'px'; });
   if(Math.floor(ts/500)!==animFrame._c){ animFrame._c=Math.floor(ts/500); renderClock(t,r); } }
 function renderClock(t,r){ var c=$('mapClock'); if(!c) return; var v=levelAt(t,CUR), col=v!=null?riskColorAt(v,CUR):'#2b7477';
