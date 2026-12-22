@@ -348,7 +348,7 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
 
 <script>
 'use strict';
-var APP_VER='1.1', APP_UPD='22 ธ.ค. 2569 เวลา 19:20 น.';
+var APP_VER='1.2', APP_UPD='22 ธ.ค. 2569 เวลา 19:35 น.';
 document.querySelectorAll('.js-ver').forEach(function(e){e.textContent=APP_VER});
 document.querySelectorAll('.js-upd').forEach(function(e){e.textContent=APP_UPD});
 var $=function(id){return document.getElementById(id)};
@@ -381,11 +381,16 @@ var BAR={'2026-12-09':'06:00–08:00 · 3.7 ม.','2026-12-10':'06:00–09:00 ·
 '2026-12-23':'05:00–09:00 · 3.7 ม.','2026-12-24':'05:00–10:00 · 3.9 ม.','2026-12-25':'06:00–11:00 · 4.0 ม.','2026-12-26':'07:00–12:00 · 4.0 ม.',
 '2026-12-27':'07:00–12:00 · 4.0 ม.','2026-12-28':'08:00–12:00 · 4.0 ม.','2026-12-29':'09:00–12:00 · 3.9 ม.','2026-12-30':'09:00–12:00 · 3.7 ม.','2026-12-31':'10:00–11:00 · 3.6 ม.'};
 
-var EX=[];  // จุดน้ำขึ้น/ลงสูงสุด เรียงตามเวลา
-Object.keys(RAW).sort().forEach(function(d){ RAW[d].split(',').forEach(function(p){ var a=p.trim().split(' '); EX.push({t:Date.parse(d+'T'+a[0]+':00+07:00'),h:+a[1]}); }); });
-EX.sort(function(a,b){return a.t-b.t});
-EX.forEach(function(e,i){ var p=EX[i-1],n=EX[i+1]; e.hi=(!p||e.h>p.h)&&(!n||e.h>n.h); });
-var DATA_END=EX[EX.length-1].t, DATA_START=EX[0].t;
+var EX=[], DATA_END=0, DATA_START=0, TIDE_UPD='22 ธ.ค. 2569 (ฝังในแอป)';  // จุดน้ำขึ้น/ลงสูงสุด เรียงตามเวลา
+function buildEX(){ EX=[]; Object.keys(RAW).sort().forEach(function(d){ String(RAW[d]).split(',').forEach(function(p){ var a=p.trim().split(' '); if(a.length<2)return; var t=Date.parse(d+'T'+a[0]+':00+07:00'), h=+a[1]; if(!isNaN(t)&&!isNaN(h)) EX.push({t:t,h:h}); }); });
+  EX.sort(function(a,b){return a.t-b.t});
+  EX.forEach(function(e,i){ var p=EX[i-1],n=EX[i+1]; e.hi=(!p||e.h>p.h)&&(!n||e.h>n.h); });
+  DATA_END=EX[EX.length-1].t; DATA_START=EX[0].t; }
+buildEX();
+/* ตารางน้ำชุดล่าสุด: ไฟล์กลาง tide-paknam.json บนพอร์ทัล (อัปเดตทุกเดือน) ถ้าดึงไม่ได้ใช้ข้อมูลที่ฝังในแอป */
+async function loadTides(){ try{ var r=await fetch('tide-paknam.json?_='+Math.floor(Date.now()/3600000),{cache:'no-store'}); if(!r.ok)return false; var j=await r.json(); if(!j||!j.tides)return false;
+  var n=0; Object.keys(j.tides).forEach(function(d){ if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&typeof j.tides[d]==='string'){ RAW[d]=j.tides[d]; n++; } }); if(!n)return false;
+  buildEX(); TIDE_UPD=(j.updated||'')+' (ไฟล์กลาง ถึง '+(j.until||'')+')'; return true; }catch(e){ return false; } }
 function tideAt(t){ // ประมาณระหว่างจุดสูงสุด/ต่ำสุดด้วยเส้นโค้งโคไซน์ (วิธีมาตรฐานของตารางน้ำ)
   if(t<=DATA_START||t>=DATA_END) return null;
   var lo=0,hi=EX.length-1; while(hi-lo>1){var m=(lo+hi)>>1; if(EX[m].t<=t)lo=m; else hi=m;}
@@ -502,7 +507,7 @@ function renderHero(){
   $('corrChips').innerHTML=ch.join('');
   // เลยช่วงข้อมูล
   var left=(DATA_END-now)/DAYMS; var en=$('ended');
-  if(left<7){ en.style.display='block'; en.textContent=left<=0?'⚠️ ตารางทำนายในแอปหมดแล้ว (ถึง 15 ม.ค. 2570) ต้องอัปเดตตารางใหม่จากกรมอุทกศาสตร์':'⚠️ ตารางทำนายในแอปมีถึง 15 ม.ค. 2570 อีก '+Math.ceil(left)+' วันต้องอัปเดตตารางเดือนถัดไป'; } else en.style.display='none'; }
+  if(left<7){ en.style.display='block'; var endTxt=fmtD(DATA_END); en.textContent=left<=0?'⚠️ ตารางทำนายหมดแล้ว (ถึง '+endTxt+') รอไฟล์ตารางเดือนใหม่':'⚠️ ตารางทำนายมีถึง '+endTxt+' อีก '+Math.ceil(left)+' วันจะต้องมีตารางเดือนถัดไป'; } else en.style.display='none'; }
 
 var chart=null, WSPAN=7;
 function renderChart(){
@@ -615,7 +620,7 @@ async function loadLive(){
     if(best){ MARINE=best; var hd=null; EX.forEach(function(e){ if(e.hi&&Math.abs(e.t-best.t)<4*HRS&&(!hd||Math.abs(e.t-best.t)<Math.abs(hd.t-best.t))) hd=e; });
       msg.push('<span class="chip">🌐 โมเดลมหาสมุทรสากลให้ยอดน้ำอ่าวไทยตอนบน ~'+fmtT(best.t)+' น.'+(hd?' (ต่างจากตารางกรมอุทกฯ '+Math.round((best.t-hd.t)/60000)+' นาที ใช้เป็นตัวตรวจสอบเท่านั้น)':'')+'</span>'); }
   }catch(e){ MARINE=null; }
-  $('aiStatus').innerHTML=WX?'✅ ดึงข้อมูลสดแล้ว '+fmtT(Date.now())+' น. · ปรับยอดน้ำตามลม ความกดอากาศ'+(RIVER?' และน้ำเหนือ':'')+' ทุกชั่วโมง':'⚠️ ยังดึงข้อมูลสภาพอากาศไม่ได้ (ออฟไลน์?) ตอนนี้ใช้ตารางกรมอุทกศาสตร์อย่างเดียว';
+  $('aiStatus').innerHTML=(WX?'✅ ดึงข้อมูลสดแล้ว '+fmtT(Date.now())+' น. · ปรับยอดน้ำตามลม ความกดอากาศ'+(RIVER?' และน้ำเหนือ':'')+' ทุกชั่วโมง':'⚠️ ยังดึงข้อมูลสภาพอากาศไม่ได้ (ออฟไลน์?) ตอนนี้ใช้ตารางกรมอุทกศาสตร์อย่างเดียว')+'<br>📄 ตารางน้ำ: '+TIDE_UPD+' · คาดการณ์ใหม่ทุกนาทีและดึงข้อมูลสดทุก 30 นาทีเอง';
   $('aiChips').innerHTML=msg.join('');
   renderAll(); }
 function dirTH(d){ return ['ทิศเหนือ','ทิศตะวันออกเฉียงเหนือ','ทิศตะวันออก','ทิศตะวันออกเฉียงใต้','ทิศใต้','ทิศตะวันตกเฉียงใต้','ทิศตะวันตก','ทิศตะวันตกเฉียงเหนือ'][Math.round(d/45)%8]; }
@@ -667,9 +672,9 @@ function bind(){
     LOGS.push({spot:$('lgSpot').value,type:$('lgType').value,t:t}); lsSet('tidewatch.logs',LOGS); renderAll(); toast('บันทึกแล้ว แอปปรับการคาดการณ์ให้แล้วค่ะ'); };
   $('bLogClr').onclick=function(){ if(!LOGS.length)return; LOGS=[]; lsSet('tidewatch.logs',LOGS); renderAll(); toast('ล้างบันทึกแล้วค่ะ'); }; }
 function renderAll(){ renderLog(); renderSpots(); renderHero(); renderChart(); renderTable(); renderCal(); updateMap(); checkNotify(); }
-bind(); renderAll(); initMap(); loadLive();
+bind(); renderAll(); initMap(); loadTides().then(function(ok){ if(ok) renderAll(); loadLive(); });
 setInterval(function(){ renderHero(); checkNotify(); },60000);
-setInterval(loadLive,30*60000);
+setInterval(function(){ loadTides().then(loadLive); },30*60000);
 </script>
 </body>
 </html>
