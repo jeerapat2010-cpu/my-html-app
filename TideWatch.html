@@ -350,7 +350,7 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
 
 <script>
 'use strict';
-var APP_VER='1.4', APP_UPD='22 ธ.ค. 2569 เวลา 19:35 น.';
+var APP_VER='1.5', APP_UPD='22 ธ.ค. 2569 เวลา 19:43 น.';
 document.querySelectorAll('.js-ver').forEach(function(e){e.textContent=APP_VER});
 document.querySelectorAll('.js-upd').forEach(function(e){e.textContent=APP_UPD});
 var $=function(id){return document.getElementById(id)};
@@ -587,6 +587,7 @@ function spotFC(){ var F=[]; SPOTS.forEach(function(s){ var di=next24(s), h=di.p
   return {type:'FeatureCollection',features:F}; }
 function haloFC(){ return {type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:ring(CUR.lat,CUR.lng,90)}}]}; }
 function addLayers(){
+  if(map.getSource('cols')){ mapReady=true; updateMap(); return; }
   try{ var st=map.getStyle(); (st.layers||[]).forEach(function(l){ if(l.id==='water'||/^water/.test(l.id)&&l.type==='fill') map.setPaintProperty(l.id,'fill-color','#85ced1'); });
     if(st.sources&&st.sources.openmaptiles&&!sat&&!map.getLayer('b3d')){
       map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:13,paint:{'fill-extrusion-color':'#e9dcc6','fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.85}}); } }catch(e){}
@@ -616,7 +617,13 @@ async function initMap(){
   map.on('load',addLayers);
   ['mousedown','touchstart','wheel'].forEach(function(ev){ map.getCanvas().addEventListener(ev,function(){ if(orbitH)orbit(false); },{passive:true}); });
   window.__map=map; }
-function setStyle(){ mapReady=false; markers.forEach(function(m){m.remove()}); markers=[]; map.setStyle(sat?STYLE_SAT:styleUsed); map.once('style.load',addLayers); }
+/* สลับแผนที่ปกติ/ดาวเทียม: ใช้ diff:false ให้โหลดสไตล์ใหม่ทั้งชุด แล้วใส่แท่งระดับน้ำกลับทุกครั้ง
+   (ถ้าปล่อยให้ MapLibre เทียบความต่างของสไตล์ มันจะลบแท่งออกแต่ไม่ส่งสัญญาณ style.load ให้ใส่กลับ) */
+function setStyle(){ mapReady=false; markers.forEach(function(m){m.remove()}); markers=[];
+  var done=false, put=function(){ if(done)return; if(!map.isStyleLoaded()){ return; } done=true; map.off('styledata',put); addLayers(); };
+  map.once('style.load',put); map.on('styledata',put);
+  map.setStyle(sat?STYLE_SAT:styleUsed,{diff:false});
+  setTimeout(function(){ if(!done&&map.isStyleLoaded()) put(); },2500); }
 function orbit(on){ if(orbitH){cancelAnimationFrame(orbitH);orbitH=null} $('bOrbit').classList.toggle('on',!!on); if(!on||!map)return;
   var go=function(){ map.setBearing((map.getBearing()+0.12)%360); orbitH=requestAnimationFrame(go); }; go(); }
 
