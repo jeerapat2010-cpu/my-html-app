@@ -136,6 +136,10 @@ header.top{position:sticky;top:0;z-index:20;backdrop-filter:blur(10px);-webkit-b
 #map{height:470px;border-radius:16px;overflow:hidden;border:1px solid #c9e0e0;background:#d7ebeb}
 @media (max-width:640px){#map{height:380px}}
 .maptools{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.tview{margin-top:8px;padding:8px 10px;border-radius:14px;background:#fbfaf7;border:1px solid #d6e6e6}
+.tview input[type=range]{width:100%;accent-color:#2b7477;margin:6px 0 2px}
+.mk .tag b{font-weight:800}
+.mk .lv{display:block;font-size:13px;font-weight:800;text-align:center}
 .mk{display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer}
 .mk .tag{background:rgba(251,250,247,.96);border:2px solid var(--sky2);border-radius:12px;padding:2px 8px;font-size:12px;font-weight:700;color:var(--navy);white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.25)}
 .mk .tag em{font-style:normal;font-weight:600;color:var(--ink2);margin-left:4px}
@@ -291,7 +295,7 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
 
   <div class="grid2">
     <section class="card" id="secMap">
-      <h2>🗺️ แผนที่ 3 มิติ <small>แท่งสูงตามยอดน้ำใน 24 ชม. ข้างหน้า สีไล่จากฟ้า → ส้ม → แดง ตามระดับเสี่ยง</small></h2>
+      <h2>🗺️ แผนที่ 3 มิติ <small>ผิวน้ำเจ้าพระยายกตัวตามระดับน้ำ เกิน 3 ม. น้ำล้นตลิ่งขึ้นฝั่ง จุดอ้างอิงเปลี่ยนสีส้มถึงแดงตามความสูง</small></h2>
       <div id="map"><div class="nogl" id="nogl">เครื่องนี้แสดงแผนที่ 3 มิติไม่ได้ (ไม่มี WebGL) ข้อมูลส่วนอื่นยังใช้ได้ตามปกติค่ะ</div></div>
       <div class="maptools">
         <button class="pill sm on" id="b3d">🧊 3 มิติ</button>
@@ -299,6 +303,17 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
         <button class="pill sm" id="bOrbit">🔄 หมุนรอบ</button>
         <button class="pill sm" id="bFit">🎯 ดูทั้ง 2 ฝั่ง</button>
         <button class="pill sm" id="bStation">⚓ สถานีป้อมพระจุลฯ</button>
+      </div>
+      <div class="tview">
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <span class="note" style="margin:0;font-weight:700">ระดับน้ำ ณ</span>
+          <button class="pill sm" data-tv="now">ตอนนี้</button>
+          <button class="pill sm on" data-tv="peak">ยอดน้ำ 24 ชม.</button>
+          <button class="pill sm" data-tv="week">สูงสุด 7 วัน</button>
+          <button class="pill sm" id="bPlay">▶ เล่น 48 ชม.</button>
+        </div>
+        <input type="range" id="tvRange" min="0" max="168" step="0.25" value="0" aria-label="เลื่อนดูระดับน้ำตามเวลา">
+        <div class="note" id="tvTxt" style="margin:0"></div>
       </div>
     </section>
     <section class="card" id="secAI">
@@ -419,7 +434,7 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
 
 <script>
 'use strict';
-var APP_VER='1.7', APP_UPD='22 ธ.ค. 2569 เวลา 19:57 น.';
+var APP_VER='1.8', APP_UPD='22 ธ.ค. 2569 เวลา 21:35 น.';
 document.querySelectorAll('.js-ver').forEach(function(e){e.textContent=APP_VER});
 document.querySelectorAll('.js-upd').forEach(function(e){e.textContent=APP_UPD});
 var $=function(id){return document.getElementById(id)};
@@ -644,8 +659,9 @@ function renderLog(){ LEARN={}; SPOTS.forEach(function(s){LEARN[s.id]=learned(s)
 /* ===== 7) แผนที่ 3 มิติ ===== */
 var map=null, mapReady=false, sat=false, d3=true, orbitH=null, markers=[];
 var STYLE_VEC='https://tiles.openfreemap.org/styles/liberty';
-var STYLE_FB={version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19,attribution:'© OpenStreetMap'}},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef3f2'}},{id:'osm',type:'raster',source:'osm',paint:{'raster-saturation':-.3}}]};
-var STYLE_SAT={version:8,sources:{sat:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagery © Esri'}},layers:[{id:'bg',type:'background',paint:{'background-color':'#9cbcbd'}},{id:'sat',type:'raster',source:'sat'}]};
+var STYLE_FB={version:8,sources:{openmaptiles:{type:'vector',url:'https://tiles.openfreemap.org/planet'},osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19,attribution:'© OpenStreetMap'}},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef3f2'}},{id:'osm',type:'raster',source:'osm',paint:{'raster-saturation':-.3}}]};
+var OMT={type:'vector',url:'https://tiles.openfreemap.org/planet'};
+var STYLE_SAT={version:8,sources:{openmaptiles:OMT,sat:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagery © Esri'}},layers:[{id:'bg',type:'background',paint:{'background-color':'#9cbcbd'}},{id:'sat',type:'raster',source:'sat'}]};
 var styleUsed=STYLE_VEC;
 function glOK(){try{var c=document.createElement('canvas');return !!(window.maplibregl&&(c.getContext('webgl2')||c.getContext('webgl')))}catch(e){return false}}
 function sq(lat,lng,m){ var dl=m/110574, dg=m/(111320*Math.cos(lat*Math.PI/180)); return [[[lng-dg,lat-dl],[lng+dg,lat-dl],[lng+dg,lat+dl],[lng-dg,lat+dl],[lng-dg,lat-dl]]]; }
@@ -655,33 +671,64 @@ function hexRgb(h){ return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),
 function riskColorAt(v,spot){ var fl=floodOf(spot), S=[[CFG.watch-0.12,'#4fa3a5'],[CFG.watch,'#f5a03a'],[CFG.high,'#ec6a2c'],[fl,'#c92828'],[fl+0.15,'#8e1530']];
   if(v<=S[0][0]) return S[0][1]; if(v>=S[S.length-1][0]) return S[S.length-1][1];
   for(var i=1;i<S.length;i++) if(v<=S[i][0]){ var t=(v-S[i-1][0])/(S[i][0]-S[i-1][0]), A=hexRgb(S[i-1][1]), B=hexRgb(S[i][1]); return 'rgb('+A.map(function(x,k){return Math.round(x+(B[k]-x)*t)}).join(',')+')'; } return S[S.length-1][1]; }
-var M_PER=260, BASE_LV=2.4;
+/* ผิวน้ำ 3 มิติ: ยกผิวน้ำเจ้าพระยา (ชั้น water ของ OpenStreetMap ผ่าน OpenFreeMap) ตามระดับน้ำ ณ เวลาที่เลือก
+   ขยายความสูง EXAG เท่าให้เห็นชัด เกิน SPILL ม. วาดวงน้ำล้นตลิ่งที่จุดอ้างอิง สีส้มถึงแดงตามความสูง */
+var EXAG=9, SPILL=3.0, TV={mode:'peak',off:0}, playH=null;
 function next24(s){ var now=Date.now(), best=null; for(var x=now;x<=now+24*HRS;x+=10*60000){ var v=levelAt(x,s); if(v!=null&&(!best||v>best.h)) best={t:x,h:v}; } return {pk:best}; }
-function spotFC(){ var F=[]; SPOTS.forEach(function(s){ var di=next24(s), h=di.pk?di.pk.h:2.5, top=Math.max(BASE_LV+0.08,h), n=14, geo={type:'Polygon',coordinates:sq(s.lat,s.lng,s.id===CUR.id?22:16)};
-  for(var i=0;i<n;i++){ var lo=BASE_LV+(top-BASE_LV)*i/n, hi=BASE_LV+(top-BASE_LV)*(i+1)/n; F.push({type:'Feature',properties:{b:(lo-BASE_LV)*M_PER,h:(hi-BASE_LV)*M_PER,c:riskColorAt((lo+hi)/2,s)},geometry:geo}); } });
+function maxWeek(s){ var now=Date.now(), best=null; for(var x=now;x<=now+7*24*HRS;x+=10*60000){ var v=levelAt(x,s); if(v!=null&&(!best||v>best.h)) best={t:x,h:v}; } return best; }
+function viewTime(){ var now=Date.now();
+  if(TV.mode==='now') return now;
+  if(TV.mode==='peak'){ var p=next24(CUR).pk; return p?p.t:now; }
+  if(TV.mode==='week'){ var w=maxWeek(CUR); return w?w.t:now; }
+  return now+TV.off*HRS; }
+function wHeight(v){ return Math.max(0.3,(v-2.0)*EXAG); }   // เมตรบนแผนที่: เริ่มยกเมื่อน้ำเกิน 2 ม. แล้วขยาย EXAG เท่า
+function spillR(v){ return v<SPILL?0:40+clamp((v-SPILL)/0.6,0,1)*210; } // รัศมีน้ำล้นตลิ่ง (เมตร)
+function spillFC(t){ var F=[]; SPOTS.forEach(function(s){ var v=levelAt(t,s); if(v==null) return; var r=spillR(v); if(r<=0) return;
+  F.push({type:'Feature',properties:{h:wHeight(v)+0.4,c:riskColorAt(v,s)},geometry:{type:'Polygon',coordinates:ring(s.lat,s.lng,r)}}); });
   return {type:'FeatureCollection',features:F}; }
+function riverPaint(t){ var v=levelAt(t,CUR); if(v==null) v=1.5; return {h:wHeight(v),c:v>=SPILL?'#6fb8bb':'#5fb3b6'}; }
 function haloFC(){ return {type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:ring(CUR.lat,CUR.lng,90)}}]}; }
 function addLayers(){
-  if(map.getSource('cols')){ mapReady=true; updateMap(); return; }
+  if(map.getSource('spill')){ mapReady=true; updateMap(); return; }
   try{ var st=map.getStyle(); (st.layers||[]).forEach(function(l){ if(l.id==='water'||/^water/.test(l.id)&&l.type==='fill') map.setPaintProperty(l.id,'fill-color','#85ced1'); });
     if(st.sources&&st.sources.openmaptiles&&!sat&&!map.getLayer('b3d')){
       map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:13,paint:{'fill-extrusion-color':'#e9dcc6','fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.85}}); } }catch(e){}
   map.addSource('halo',{type:'geojson',data:haloFC()});
   map.addLayer({id:'halo',type:'fill',source:'halo',paint:{'fill-color':'#4fa3a5','fill-opacity':.18}});
   map.addLayer({id:'halo-l',type:'line',source:'halo',paint:{'line-color':'#2b7477','line-width':2,'line-dasharray':[2,2]}});
-  map.addSource('cols',{type:'geojson',data:spotFC()});
-  map.addLayer({id:'cols',type:'fill-extrusion',source:'cols',paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-height':['get','h'],'fill-extrusion-base':['get','b'],'fill-extrusion-opacity':.95,'fill-extrusion-vertical-gradient':false}});
+  var t=viewTime(), rp=riverPaint(t);
+  try{ if(map.getSource('openmaptiles')&&!map.getLayer('river3d'))
+    map.addLayer({id:'river3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'water',minzoom:10,
+      filter:['all',['!=',['get','brunnel'],'tunnel'],['match',['get','class'],['river','ocean','dock'],true,false]],
+      paint:{'fill-extrusion-color':rp.c,'fill-extrusion-height':rp.h,'fill-extrusion-base':0,'fill-extrusion-opacity':.78,'fill-extrusion-vertical-gradient':true}}); }catch(e){}
+  map.addSource('spill',{type:'geojson',data:spillFC(t)});
+  map.addLayer({id:'spill',type:'fill-extrusion',source:'spill',paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-height':['get','h'],'fill-extrusion-base':0,'fill-extrusion-opacity':.72}});
   map.addSource('path',{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:[[STATION.lng,STATION.lat],[100.5890,13.5600],[100.5930,13.5800],[100.5945,13.5922],[100.5955,13.5995]]}}});
   map.addLayer({id:'path',type:'line',source:'path',paint:{'line-color':'#2b7477','line-width':3,'line-opacity':.55,'line-dasharray':[1,2]}});
   mapReady=true; drawMarkers(); }
-function drawMarkers(){ markers.forEach(function(m){m.remove()}); markers=[];
-  SPOTS.forEach(function(s){ var di=next24(s), r=riskOf(di.pk&&di.pk.h,s), el=document.createElement('div'); el.className='mk';
-    el.innerHTML='<div class="tag" style="border-color:'+r.c+'">'+r.e+' '+s.short+(di.pk?'<em>'+fmtT(di.pk.t)+' · '+di.pk.h.toFixed(2)+' ม.</em>':'')+'</div><div class="dot" style="background:'+r.c+'"></div>';
+var MK={};
+function mkHTML(s,t){ var v=levelAt(t,s), c=v!=null?riskColorAt(v,s):'#8a9aa5', hot=v!=null&&v>=CFG.high, warm=v!=null&&v>=CFG.watch;
+  return '<div class="tag" style="border-color:'+c+';'+(warm?'background:'+c+';color:'+(hot?'#fff':'#2a1600'):'')+'"><b>'+s.short+'</b><span class="lv">'+(v!=null?v.toFixed(2)+' ม.':'–')+'</span></div><div class="dot" style="background:'+c+'"></div>'; }
+function drawMarkers(){ markers.forEach(function(m){m.remove()}); markers=[]; MK={}; var t=viewTime();
+  SPOTS.forEach(function(s){ var el=document.createElement('div'); el.className='mk'; el.innerHTML=mkHTML(s,t);
     el.onclick=function(){ CUR=s; CFG.spot=s.id; lsSet('tidewatch.cfg',CFG); renderAll(); };
-    markers.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([s.lng,s.lat]).addTo(map)); });
+    MK[s.id]=el; markers.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([s.lng,s.lat]).addTo(map)); });
   var es=document.createElement('div'); es.className='mk'; es.innerHTML='<div class="tag">⚓ สถานีวัดน้ำป้อมพระจุลฯ</div><div class="dot" style="background:#2b7477"></div>';
   markers.push(new maplibregl.Marker({element:es,anchor:'bottom'}).setLngLat([STATION.lng,STATION.lat]).addTo(map)); }
-function updateMap(){ if(!map||!mapReady)return; try{ map.getSource('cols').setData(spotFC()); map.getSource('halo').setData(haloFC()); }catch(e){} drawMarkers(); }
+function renderTV(t){ var v=levelAt(t,CUR), lbl={now:'ตอนนี้',peak:'ยอดน้ำใน 24 ชม.',week:'ยอดน้ำสูงสุดใน 7 วัน',slide:'เวลาที่เลือก'}[TV.mode];
+  document.querySelectorAll('[data-tv]').forEach(function(b){ b.classList.toggle('on',b.dataset.tv===TV.mode); });
+  $('tvRange').value=Math.round((t-Date.now())/HRS*4)/4;
+  $('tvTxt').innerHTML='🕒 '+lbl+' · <b>'+fmtD(t)+' '+fmtT(t)+' น.</b> · ที่'+CUR.short+' <b>'+(v!=null?v.toFixed(2)+' ม.':'–')+'</b>'
+    +(v!=null&&v>=SPILL?' · <b style="color:#c0412b">น้ำเกิน '+SPILL.toFixed(1)+' ม. แผนที่วาดน้ำล้นตลิ่ง</b>':'')+' · ผิวน้ำเริ่มยกเมื่อเกิน 2 ม. ความสูงบนแผนที่ขยาย '+EXAG+' เท่าให้เห็นชัด'; }
+function updateMap(){ var t=viewTime(); if($('tvTxt')) renderTV(t); if(!map||!mapReady)return;
+  try{ var rp=riverPaint(t); if(map.getLayer('river3d')){ map.setPaintProperty('river3d','fill-extrusion-height',rp.h); map.setPaintProperty('river3d','fill-extrusion-color',rp.c); }
+    map.getSource('spill').setData(spillFC(t)); map.getSource('halo').setData(haloFC()); }catch(e){}
+  if(Object.keys(MK).length===SPOTS.length) SPOTS.forEach(function(s){ MK[s.id].innerHTML=mkHTML(s,t); }); else drawMarkers(); }
+function bindTV(){ document.querySelectorAll('[data-tv]').forEach(function(b){ b.onclick=function(){ stopPlay(); TV.mode=b.dataset.tv; updateMap(); }; });
+  $('tvRange').oninput=function(){ stopPlay(); TV.mode='slide'; TV.off=+this.value; updateMap(); };
+  $('bPlay').onclick=function(){ if(playH){ stopPlay(); return; } TV.mode='slide'; TV.off=0; this.textContent='⏸ หยุด'; this.classList.add('on');
+    playH=setInterval(function(){ TV.off+=0.5; if(TV.off>48) TV.off=0; updateMap(); },180); }; }
+function stopPlay(){ if(playH){ clearInterval(playH); playH=null; } var b=$('bPlay'); if(b){ b.textContent='▶ เล่น 48 ชม.'; b.classList.remove('on'); } }
 function flyTo(s){ if(map) map.flyTo({center:[s.lng-0.0012,s.lat],zoom:16.4,pitch:d3?62:0,bearing:-28,duration:1400}); }
 async function pickStyle(){ try{ var c=new AbortController(),t=setTimeout(function(){c.abort()},5000),r=await fetch(STYLE_VEC,{signal:c.signal}); clearTimeout(t); if(r.ok)return STYLE_VEC; }catch(e){} styleUsed=STYLE_FB; return STYLE_FB; }
 async function initMap(){
@@ -694,7 +741,7 @@ async function initMap(){
   window.__map=map; }
 /* สลับแผนที่ปกติ/ดาวเทียม: ใช้ diff:false ให้โหลดสไตล์ใหม่ทั้งชุด แล้วใส่แท่งระดับน้ำกลับทุกครั้ง
    (ถ้าปล่อยให้ MapLibre เทียบความต่างของสไตล์ มันจะลบแท่งออกแต่ไม่ส่งสัญญาณ style.load ให้ใส่กลับ) */
-function setStyle(){ mapReady=false; markers.forEach(function(m){m.remove()}); markers=[];
+function setStyle(){ mapReady=false; markers.forEach(function(m){m.remove()}); markers=[]; MK={};
   var done=false, put=function(){ if(done)return; if(!map.isStyleLoaded()){ return; } done=true; map.off('styledata',put); addLayers(); };
   map.once('style.load',put); map.on('styledata',put);
   map.setStyle(sat?STYLE_SAT:styleUsed,{diff:false});
@@ -813,7 +860,7 @@ function bindExtra(){ $('bReport').onclick=function(){quickReport('road')}; $('b
   $('rpSpot').onchange=function(){ var s=spotById(this.value); if(s&&s!==CUR){ CUR=s; CFG.spot=s.id; lsSet('tidewatch.cfg',CFG); renderAll(); } }; }
 
 function renderAll(){ renderLog(); renderSpots(); renderHero(); renderRoute(); renderReport(); renderChart(); renderTable(); renderCal(); updateMap(); checkNotify(); }
-bind(); bindExtra(); renderAll(); initMap(); loadTides().then(function(ok){ if(ok) renderAll(); loadLive(); });
+bind(); bindExtra(); bindTV(); renderAll(); initMap(); loadTides().then(function(ok){ if(ok) renderAll(); loadLive(); });
 setInterval(function(){ renderHero(); renderRoute(); checkNotify(); },60000);
 setInterval(function(){ loadTides().then(loadLive); },30*60000);
 </script>
