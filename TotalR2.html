@@ -2572,5 +2572,47 @@ if(side)b.style.left=side+'px';if(need)b.style.bottom=need+'px';}catch(err){}}
 window.addEventListener('load',fit);window.addEventListener('resize',fit);setTimeout(fit,1200);setTimeout(fit,3500);fit();})();
 </script>
 <!-- TTM-PORTAL-BACK END -->
-</body>
+<script id="uc-tbd">function r2TbdClient(U){
+  if(window.__r2tbd||!U) return; window.__r2tbd=1;
+  var T='ยังไม่กำหนดเกณฑ์เป้าหมาย';
+  var is70=function(){ return window.FYMAIN&&FYMAIN.cur==='70'; };
+  var f=function(n){ return n==null?'–':Number(n).toLocaleString('th-TH',{maximumFractionDigits:2}); };
+  var head='ปีงบ 70 ณ '+U.date+' • '+T;
+  var gs=window.getStatus; window.getStatus=function(v,t,k){ return is70()&&k==='herbuc'?'na':gs.apply(this,arguments); };
+  function table(title,rows){ return '<div style="margin-top:14px;overflow:auto"><h4>'+title+'</h4><table style="width:100%;border-collapse:collapse">'+rows.map(function(r){ return '<tr><td style="padding:5px 8px;border-top:1px solid rgba(128,128,128,.3)">'+r[0]+'</td><td style="padding:5px 8px;border-top:1px solid rgba(128,128,128,.3);text-align:right">'+f(r[1])+'</td></tr>'; }).join('')+'</table></div>'; }
+  function page(){
+    var p=document.getElementById('page-herbuc'); if(!p) return;
+    var names={}; try{ ALL.herbuc.hospitals.forEach(function(h){ names[String(h.code).padStart(5,'0')]=h.name; }); }catch(e){}
+    var sort=function(o){ return Object.keys(o||{}).map(function(k){ return [names[k]?names[k]+' · '+k:k,o[k]]; }).sort(function(a,b){ return b[1]-a[1]; }); };
+    p.innerHTML='<div class="card uc-tbd" style="padding:18px"><h3>🌱 มูลค่าสมุนไพร UC ปีงบ 70 (บาท)</h3><p><b>'+T+'</b> จึงแสดงเฉพาะมูลค่าสะสมตั้งแต่ 1 ต.ค. 69 ข้อมูล ณ '+U.date+'</p>'+
+      table('ภาพรวม',[['ประเทศ',U.country],['เขตสุขภาพที่ 6',U.region],['จังหวัดสมุทรปราการ',U.province]])+table('รายอำเภอ',sort(U.districts))+table('รายหน่วยบริการ',sort(U.units))+'</div>';
+  }
+  var UC=/สมุนไพร ?UC|สมุนไพรในระบบ UC|🌱|UC:/;
+  function clean(root){
+    root.querySelectorAll('.ov-card').forEach(function(c){ var t=c.querySelector('.ov-title'); if(!t||!UC.test(t.textContent)) return; var b=c.querySelector('.ov-big'); b.textContent=(U.province/1e6).toFixed(2)+' ล้าน'; b.style.color=''; var bar=c.querySelector('.ov-bar-bg'); if(bar) bar.style.display='none'; c.querySelector('.ov-foot').innerHTML='<span>'+head+'</span>'; });
+    root.querySelectorAll('table').forEach(function(t){ var hs=[].slice.call(t.querySelectorAll('tr:first-child th, thead th')); hs.forEach(function(h,i){ if(!/สมุนไพร UC/.test(h.textContent)) return;
+      t.querySelectorAll('tr').forEach(function(r){ var c=r.children[i]; if(c&&c.tagName==='TD'){ c.textContent='–'; c.style.background=''; c.style.color=''; c.title=T; } }); }); });
+    var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),n;
+    while((n=w.nextNode())){ var v=n.nodeValue; if(/SCRIPT|STYLE/.test(n.parentNode.tagName)) continue;
+      var x=v.replace(/(\d)\/4(?![\d,])/g,'$1/3').replace(/4 ตัวชี้วัด(หลัก)?/g,'3 ตัวชี้วัด$1 (ยังไม่รวม UC)'); if(x!==v) n.nodeValue=x; }
+    /* แถว/การ์ดเล็กที่ยังอ้างร้อยละหรือเป้า UC ให้แทนด้วยข้อความยังไม่กำหนดเกณฑ์ */
+    var bad=function(e){ var s=e.textContent||''; return /สมุนไพร ?UC|\bUC:/.test(s)&&/%|เป้า|GAP|เกณฑ์ปี 69/.test(s)&&!/ปฐมภูมิ|IMC|ผู้ป่วยนอก/.test(s)&&s.length<320; };
+    [].slice.call(root.querySelectorAll('div,li,tr,span,p')).forEach(function(e){ if(!root.contains(e)||e.closest('.uc-tbd,.ov-card,table thead')||!bad(e)) return; var d=document.createElement(e.tagName==='LI'?'li':'div'); d.className='uc-tbd'; d.style.cssText='padding:6px 10px'; d.textContent='🌱 สมุนไพร UC: '+head; if(e.tagName!=='TR') e.replaceWith(d); });
+    if(window.Chart&&Chart.instances) Object.keys(Chart.instances).forEach(function(k){ var c=Chart.instances[k], L=c.data.labels||[], hit=false;
+      for(var i=L.length-1;i>=0;i--) if(/สมุนไพร/.test(String(L[i]))){ L.splice(i,1); c.data.datasets.forEach(function(d){ d.data.splice(i,1); }); hit=true; }
+      if(hit) c.update(); });
+  }
+  function run(){
+    if(!is70()) return;
+    var active=document.querySelector('[id^="page-"].active'); if(!active||active.id==='page-fy') return;
+    if(active.id==='page-herbuc'){ page(); return; }
+    var sel=document.getElementById('ov-kpi-sel'); if(sel){ [].slice.call(sel.options).forEach(function(o){ if(o.value==='herbuc') o.remove(); }); }
+    clean(active);
+    var an=document.getElementById('ov-analysis'); if(an){ var o=an.innerHTML, x=o.replace(/(?:❌|✅|⚠️) (?:<b>)?สมุนไพร UC(?:<\/b>)?:[\s\S]*?(?=<br|<\/div)/g,'🌱 สมุนไพร UC: '+head); if(x!==o) an.innerHTML=x; }
+  }
+  ['switchPage','renderOverview','buildOvDistChart','buildOvTable'].forEach(function(n){ var g=window[n]; if(!g) return; window[n]=function(){ var r=g.apply(this,arguments); try{ run(); }catch(e){ console.error(e); } return r; }; });
+  var ap=FYMAIN.apply; FYMAIN.apply=function(){ var r=ap.apply(this,arguments); setTimeout(run,0); return r; };
+  document.addEventListener('click',function(){ setTimeout(run,60); });
+  setTimeout(run,600);
+}r2TbdClient({"fy":2570,"date":"9 ธ.ค. 69","country":230914345,"region":14928336.5,"province":2601018.5,"provinces":{"จันทบุรี":1271663,"ฉะเชิงเทรา":1712237.5,"ชลบุรี":3495316.5,"ตราด":634313,"ปราจีนบุรี":1422210,"ระยอง":1444051,"สมุทรปราการ":2601018.5,"สระแก้ว":2347527},"districts":{"เมือง":1057612,"พระประแดง":413934,"บางบ่อ":363796.5,"บางพลี":346466,"พระสมุทรเจดีย์":231749,"บางเสาธง":187461},"units":{"10685":583441,"10752":70307.5,"10753":256015,"10754":154417,"10755":66795,"12251":84,"13812":17115,"15048":6781,"22764":45388,"23034":8423,"23911":14065,"23944":17019,"23945":2957,"24027":27403,"24028":6138,"24029":7002,"24410":7997,"24411":6012,"24412":10889,"24559":8443,"24675":5115,"24702":1637,"24979":8738,"27981":27828,"28785":95282,"28826":39355,"28895":7233,"31159":1721,"41333":4204,"41334":5088,"41619":7304,"41620":7792,"41621":13704,"41712":8721,"54311":6913,"00945":53180,"00953":29100,"00948":27372,"00951":22172,"00947":21569,"00954":16181,"00949":15318,"00946":13000,"00952":9540,"00956":8936,"00955":6929,"00950":3435,"00957":35481,"00962":12565,"00963":7694,"00958":7114,"00959":5841,"00960":4687,"00961":1189,"00987":23586,"00990":11257,"00991":9160,"00992":4778,"00988":4055,"00967":29809,"00976":23682,"00977":21249,"00978":18218,"00975":16999,"00969":13239,"00973":13148,"00964":12159,"00971":11368,"00970":9531,"00968":9054,"00966":8888,"00965":7663,"00972":7211,"00974":3547,"00985":40914,"00986":30951,"00983":23923,"00980":20873,"00981":12054,"00982":11374,"00979":633,"00933":70685,"00937":43111,"00943":39290,"00935":35267.5,"00938":33415,"00942":28176.5,"00944":20645,"00941":16783,"00934":15632,"00936":14841,"00939":12224,"00940":2392}});</script></body>
 </html>
