@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>เปลี่ยนรหัสเข้าแผนพัฒนาตนเอง กพ.</title>
+<style>
+body{margin:0;background:#f3ebe4;color:#3f2f27;font:16px/1.6 Sarabun,Tahoma,sans-serif;display:flex;justify-content:center;padding:24px 14px}
+main{width:100%;max-width:460px;background:#fffaf5;border:1px solid #e2d2c3;border-radius:18px;padding:22px;box-shadow:0 14px 30px -16px rgba(110,84,64,.5)}
+h1{font-size:20px;margin:0 0 6px}
+label{display:block;margin:14px 0 4px;font-weight:700}
+input{box-sizing:border-box;width:100%;padding:10px 12px;font-size:16px;border:1px solid #d3bfae;border-radius:10px}
+button{width:100%;margin-top:18px;padding:12px;font:700 16px Sarabun,Tahoma,sans-serif;border:0;border-radius:12px;background:#8f4e2b;color:#fff;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.warn{background:#fff1e6;border:1px solid #d98a4e;border-radius:10px;padding:10px 12px;margin-top:12px;font-size:14px}
+#msg{margin-top:14px;font-weight:700;white-space:pre-line}
+a{color:#8f4e2b}
+</style>
+</head>
+<body>
+<main>
+<h1>🔑 เปลี่ยนรหัสเข้าแผนพัฒนาตนเอง กพ.</h1>
+<div>ใส่รหัสเดิมและรหัสใหม่ ระบบทำในเครื่องนี้ทั้งหมด ไม่ส่งรหัสไปที่ไหน</div>
+<div class="warn">ไฟล์นี้อยู่บนเว็บสาธารณะ รหัสสั้นอย่าง 5 หลักเดาได้ด้วยโปรแกรมภายในไม่กี่ชั่วโมง แล้วคนอื่นจะอ่านข้อมูลส่วนตัวและใบประกาศได้</div>
+<form id="f">
+<label for="old">รหัสเดิม</label>
+<input id="old" type="password" autocomplete="off" required>
+<label for="neu">รหัสใหม่</label>
+<input id="neu" type="text" value="88888" autocomplete="off" required>
+<button id="go">สร้างไฟล์ใหม่</button>
+</form>
+<div id="msg" role="status"></div>
+<p style="font-size:14px">เสร็จแล้วอัปโหลดไฟล์ OCSCPlan.html ที่ได้ไป <a href="https://github.com/jeerapat2010-cpu/my-html-app/upload/main" target="_blank" rel="noopener">GitHub (Add files via upload)</a> แล้วกด Commit changes · <a href="OCSCPlan.html">เปิดแอปแผนพัฒนา</a></p>
+</main>
+<script>
+(function(){
+  var enc=new TextEncoder(), dec=new TextDecoder(), $=function(i){return document.getElementById(i)};
+  function un(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+  function b64(buf){var u=new Uint8Array(buf),s='';for(var i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)}
+  async function keyOf(pw,salt){var k=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2',salt:un(salt),iterations:210000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+  async function open_(box,key){return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un(box.iv)},key,un(box.cipher)))}
+  /* ข้อมูลที่แก้ไว้ในเบราว์เซอร์เครื่องนี้ (ใหม่กว่าในไฟล์) */
+  function saved(docId){return new Promise(function(ok){var r=indexedDB.open('ocsc-planner-'+docId,1);
+    r.onupgradeneeded=function(){r.result.createObjectStore('state')};r.onerror=function(){ok(null)};
+    r.onsuccess=function(){var db=r.result,q=db.transaction('state').objectStore('state').get('data');
+      q.onsuccess=function(){db.close();ok(q.result||null)};q.onerror=function(){db.close();ok(null)}}})}
+  $('f').addEventListener('submit',async function(e){
+    e.preventDefault(); var go=$('go'),msg=$('msg'); go.disabled=true; msg.textContent='กำลังทำงาน…';
+    try{
+      var res=await fetch('OCSCPlan.html?_='+Date.now(),{cache:'no-store'}); if(!res.ok) throw new Error('โหลดไฟล์แอปไม่ได้');
+      var html=await res.text(), tag='id="initial-data">', i=html.indexOf(tag)+tag.length, j=html.indexOf('</scr'+'ipt>',i);
+      var box=JSON.parse(html.slice(i,j)), oldKey=await keyOf($('old').value,box.salt), plain;
+      try{ plain=await open_(box,oldKey) }catch(x){ throw new Error('รหัสเดิมไม่ถูกต้องค่ะ') }
+      var local=await saved(box.docId), used='ข้อมูลจากไฟล์บนเว็บ';
+      if(local){ try{ plain=await open_(local,oldKey); used='ข้อมูลล่าสุดที่บันทึกในเบราว์เซอร์นี้' }catch(x){} }
+      var salt=b64(crypto.getRandomValues(new Uint8Array(16))), iv=crypto.getRandomValues(new Uint8Array(12));
+      var cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},await keyOf($('neu').value,salt),enc.encode(plain));
+      var out=JSON.stringify({salt:salt,iv:b64(iv),cipher:b64(cipher),docId:crypto.randomUUID()});
+      var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([html.slice(0,i),out,html.slice(j)],{type:'text/html'}));
+      a.download='OCSCPlan.html'; document.body.appendChild(a); a.click(); a.remove();
+      msg.textContent='✅ สร้างไฟล์แล้ว (ใช้'+used+')\nอัปโหลดไฟล์ OCSCPlan.html ตามลิงก์ด้านล่างได้เลยค่ะ';
+    }catch(err){ msg.textContent='⚠️ '+err.message }
+    go.disabled=false;
+  });
+})();
+</script>
+</body>
+</html>
