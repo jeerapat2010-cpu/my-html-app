@@ -5012,7 +5012,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){ presToggle(false); }
   if(e.key==='ArrowRight'||e.key==='ArrowDown'){ e.preventDefault(); presFocus(presIdx+1); }
   if(e.key==='ArrowLeft'||e.key==='ArrowUp'){ e.preventDefault(); presFocus(presIdx-1); }
-  if(e.key==='Enter'&&presIdx>=0){ const c=presCards()[presIdx]; if(c){ e.preventDefault(); window.ttmTrackApp(c.getAttribute('href'),'presentation'); location.href=c.getAttribute('href'); } }
+  if(e.key==='Enter'&&presIdx>=0){ const c=presCards()[presIdx]; if(c&&!(window.ttmIsLocked&&window.ttmIsLocked(c.getAttribute('href')))){ e.preventDefault(); window.ttmTrackApp(c.getAttribute('href'),'presentation'); location.href=c.getAttribute('href'); } }
 });
 
 /* ============ E. เอฟเฟกต์ภาพ ============ */
@@ -6164,5 +6164,25 @@ html.xmas .cat-banner::after{content:'';position:absolute;left:0;right:0;bottom:
 </script>
 <!-- ===== TTM-XMAS END ===== -->
 
+<!-- TTM-LOCK START : การ์ดที่รออัปเดต กดไม่ได้จนกว่าไฟล์จะถูกอัปเดต (เทียบวันที่จาก dates.json) -->
+<style id="ttm-lock-css">
+a.card.ttm-locked,a.card.ttm-locked:hover{filter:grayscale(.85);opacity:.6;cursor:not-allowed!important;transform:none!important}
+a.card.ttm-locked *{cursor:not-allowed!important}
+a.card.ttm-locked::after{content:"🔒 รออัปเดต";position:absolute;right:10px;bottom:8px;z-index:6;padding:3px 10px;border-radius:999px;background:#5b4a40;color:#fff;font:700 12px Sarabun,sans-serif}
+</style>
+<script id="ttm-lock-js">
+(function(){
+  var LOCK={'SPTTM269.html':'2026-12-17T07:37:56Z','MIDYEARFINAL.html':'2026-12-17T07:37:56Z'}; /* วันที่ของไฟล์ฉบับเดิม */
+  function locked(a){ var k=a&&a.getAttribute('href'); return !!(k&&LOCK[k]); }
+  function paint(){ document.querySelectorAll('a[href]').forEach(function(a){ if(!a.classList.contains('card')) return; var on=locked(a); a.classList.toggle('ttm-locked',on); if(on){a.setAttribute('aria-disabled','true');a.title='รออัปเดตข้อมูล ยังเปิดไม่ได้';}else if(a.getAttribute('aria-disabled')){a.removeAttribute('aria-disabled');a.removeAttribute('title');} }); }
+  function block(e){ if(e.type==='keydown'&&e.key!=='Enter'&&e.key!==' ') return; var a=e.target.closest&&e.target.closest('a[href]'); if(locked(a)){ e.preventDefault(); e.stopImmediatePropagation(); } }
+  ['click','auxclick','keydown','contextmenu'].forEach(function(t){ window.addEventListener(t,block,true); });
+  window.ttmIsLocked=function(h){ return !!LOCK[h]; };
+  paint();
+  if(location.protocol!=='file:') fetch('dates.json?_='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){ var F=j&&j.files; if(!F) return;
+    Object.keys(LOCK).forEach(function(k){ if(F[k]&&Date.parse(F[k].d)>Date.parse(LOCK[k])) delete LOCK[k]; }); paint(); }).catch(function(){});
+})();
+</script>
+<!-- TTM-LOCK END -->
 </body>
 </html>
