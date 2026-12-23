@@ -523,6 +523,7 @@ body.chatting #navrow,body.chatting #dots,body.chatting #hint{display:none}
     <button id="enterBtn" disabled><i class="fas fa-door-open"></i>กำลังจัดห้อง…</button>
     <div id="gateMsg"></div>
     <div class="by" style="font-size:.78rem;color:#4f7a6a;margin-top:12px">จัดทำโดย ภก.จีรภัทร พลายงาม · <span class="ver"></span></div>
+    <div id="xmGate" style="display:none;margin-top:10px;font:600 .86rem/1.5 Prompt,Sarabun,sans-serif;color:#b23a30">🎄 Merry Christmas &amp; Happy New Year 2570 · แวะชมต้นคริสต์มาสที่ห้องรับแขกชั้น 1 นะคะ</div>
     <a class="alt" href="index.html">หรือเข้าหน้าพอร์ทัลแบบปกติ →</a>
   </div>
 </div>
@@ -546,7 +547,7 @@ const WALL_PHOTOS = [
 ];
 
 /* ================= เวอร์ชัน ================= */
-const ROOM_VERSION='4.0', ROOM_BUILD='2026-10-21';
+const ROOM_VERSION='4.1', ROOM_BUILD='2026-12-23';
 function paintVersion(iso){
   const d=new Date(iso||ROOM_BUILD); const t=isNaN(d)?ROOM_BUILD:new Intl.DateTimeFormat('th-TH',{day:'numeric',month:'short',year:'2-digit',timeZone:'Asia/Bangkok'}).format(d);
   document.querySelectorAll('.ver').forEach(el=>el.textContent='เวอร์ชัน '+ROOM_VERSION+' (อัปเดต '+t+')');
@@ -1319,6 +1320,7 @@ function buildRoom(){
     const yaw=-i*STEP, apo=ROOM_R*Math.cos(Math.PI/(N*2))-.02, dir=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
     hangVines(dir,apo,yaw,faceW*.99,winH); buildSofa(dir,apo,yaw);
   }
+  buildXmasTree();   // TTM-XMAS: ต้นคริสต์มาสห้องรับแขกชั้น 1
 
   // แชนเดอเลียร์คริสตัล (แบบโคมฝรั่งในราชสำนักยุค ร.๕)
   buildChandelier();
@@ -1341,6 +1343,76 @@ function buildRoom(){
 }
 let curtainMat=null, curtainTex=null;
 const curtains=[];   // {geo, base:Float32Array, H, sx}
+/* ===== TTM-XMAS (room) · ต้นคริสต์มาสห้องรับแขกชั้น 1 · แสดงถึง 3 ม.ค. 2570 แล้วหายเองตั้งแต่ 4 ม.ค. 2570 (ทดสอบ ?xmas=1 / ?xmas=0) ===== */
+const XMAS = (()=>{ const q=new URLSearchParams(location.search).get('xmas'); return q==='1'?true:q==='0'?false:Date.now()<Date.parse('2027-01-04T00:00:00+07:00'); })();
+let xmasUpd=null;
+function buildXmasTree(){
+  if(!XMAS || FLOOR!==1) return;
+  const yaw=-(N-2.5)*STEP, R0=ROOM_R*Math.cos(Math.PI/(N*2))-1.0;   // ระหว่างโซฟาสองตัวของห้องรับแขก ข้างเคาน์เตอร์ประชาสัมพันธ์
+  const G=new THREE.Group(); G.position.set(-Math.sin(yaw)*R0,0,-Math.cos(yaw)*R0); G.rotation.y=yaw; scene.add(G);
+  const sh=!LITE;
+  const mk=(geo,mat,x,y,z,par=G)=>{ const o=new THREE.Mesh(geo,mat); o.position.set(x,y,z); o.castShadow=sh; o.receiveShadow=sh; par.add(o); return o; };
+  // กระถางไม้สักขอบทอง
+  mk(new THREE.CylinderGeometry(.32,.26,.36,22),M.redCherry,0,.18,0);
+  mk(new THREE.TorusGeometry(.32,.026,8,28),M.gold,0,.36,0).rotation.x=Math.PI/2;
+  mk(new THREE.TorusGeometry(.27,.02,8,28),M.gold,0,.03,0).rotation.x=Math.PI/2;
+  mk(new THREE.CylinderGeometry(.06,.075,.34,10),M.teakDark,0,.48,0);
+  // ใบสน 4 ชั้น + ขอบหิมะ
+  const gA=new THREE.MeshStandardMaterial({color:'#2c6a43',roughness:.82}), gB=new THREE.MeshStandardMaterial({color:'#3a8152',roughness:.82});
+  const snowM=new THREE.MeshStandardMaterial({color:'#f6f8fa',roughness:.9});
+  const T=[[.66,.78,.6],[.54,.68,1.0],[.41,.58,1.37],[.27,.48,1.7]];   // รัศมี, สูง, ฐาน y
+  T.forEach(([r,h,y],k)=>{ mk(new THREE.ConeGeometry(r,h,LITE?14:24,1),k%2?gB:gA,0,y+h/2,0);
+    mk(new THREE.TorusGeometry(r*.92,.024,6,LITE?16:30),snowM,0,y+.035,0).rotation.x=Math.PI/2; });
+  const onCone=(k,f,a,out=.03)=>{ const [r,h,y]=T[k], rr=r*(1-f)+out; return [Math.sin(a)*rr, y+h*f, Math.cos(a)*rr]; };
+  // ลูกบอลประดับ + ลูกประคบจิ๋ว (หันมาทางห้อง: มุมรอบ ๆ 0 = ด้านหน้า)
+  const red=new THREE.MeshStandardMaterial({color:'#c8372f',metalness:.35,roughness:.3});
+  const cream=new THREE.MeshStandardMaterial({color:'#f4ecd9',roughness:.85});
+  const band=new THREE.MeshStandardMaterial({color:'#2f6b45',roughness:.7});
+  const ball=new THREE.SphereGeometry(.05,14,12);
+  const orn=[[0,.25,-1.2,'r'],[0,.3,.2,'g'],[0,.2,1.3,'c'],[0,.35,2.4,'r'],[0,.2,-2.5,'g'],
+             [1,.3,-.6,'c'],[1,.25,.8,'r'],[1,.35,1.9,'g'],[1,.3,-1.9,'r'],
+             [2,.3,0,'g'],[2,.35,1.3,'r'],[2,.3,-1.3,'c'],[3,.3,.7,'r'],[3,.3,-.8,'g']];
+  for(const [k,f,a,c] of orn){ const p=onCone(k,f,a,.035);
+    if(c==='c'){ const b=mk(new THREE.SphereGeometry(.058,14,12),cream,...p); mk(new THREE.ConeGeometry(.03,.05,10),cream,p[0],p[1]+.07,p[2]); mk(new THREE.TorusGeometry(.03,.009,6,14),band,p[0],p[1]+.048,p[2]).rotation.x=Math.PI/2; b.scale.set(1,.95,1); }
+    else mk(ball,c==='r'?red:M.gold,...p); }
+  // ไฟกระพริบเกลียวรอบต้น (3 กลุ่มสี สลับติดดับ)
+  const cols=['#ff5a4e','#ffd25a','#9fd8ff'], LM=cols.map(c=>new THREE.MeshBasicMaterial({color:c,toneMapped:false}));
+  const lg=new THREE.SphereGeometry(.021,8,6), NL=LITE?36:60;
+  for(let i=0;i<NL;i++){ const u=i/NL, y=.66+u*1.5, R=.66*(1-u*.78)+.02, a=u*Math.PI*2*5.2;
+    const m=new THREE.Mesh(lg,LM[i%3]); m.position.set(Math.sin(a)*R,y,Math.cos(a)*R); G.add(m); }
+  // ดาวทองบนยอด + แสงเรือง
+  const st=new THREE.Shape(); for(let i=0;i<10;i++){ const r=i%2?.055:.13, a=i/10*Math.PI*2; i? st.lineTo(Math.sin(a)*r,Math.cos(a)*r) : st.moveTo(0,r); }
+  const starM=new THREE.MeshStandardMaterial({color:'#ffd45a',emissive:'#ffb820',emissiveIntensity:.9,metalness:.5,roughness:.3});
+  const star=new THREE.Mesh(new THREE.ExtrudeGeometry(st,{depth:.03,bevelEnabled:true,bevelSize:.012,bevelThickness:.012,bevelSegments:2}),starM);
+  star.geometry.center(); star.position.set(0,2.3,0); G.add(star);
+  const gt=tex(64,64,(g)=>{ const r=g.createRadialGradient(32,32,0,32,32,32); r.addColorStop(0,'rgba(255,230,150,1)'); r.addColorStop(1,'rgba(255,200,80,0)'); g.fillStyle=r; g.fillRect(0,0,64,64); });
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:gt,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,opacity:.75}));
+  glow.scale.set(.6,.6,1); glow.position.copy(star.position); G.add(glow);
+  // กล่องของขวัญรอบโคนต้น
+  const gift=(x,z,w,h,d,c,rc,ry)=>{ const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry; G.add(g);
+    const bm=new THREE.MeshStandardMaterial({color:c,roughness:.6}), rm=new THREE.MeshStandardMaterial({color:rc,roughness:.4,metalness:.3});
+    mk(new THREE.BoxGeometry(w,h,d),bm,0,h/2,0,g); mk(new THREE.BoxGeometry(w+.005,h+.005,.035),rm,0,h/2,0,g); mk(new THREE.BoxGeometry(.035,h+.005,d+.005),rm,0,h/2,0,g);
+    for(const s of [-1,1]){ const bw=mk(new THREE.TorusGeometry(.04,.012,6,14),rm,s*.035,h+.03,0,g); bw.rotation.y=Math.PI/2; bw.scale.set(1,.7,1); } };
+  gift(-.42,.42,.26,.2,.24,'#b8372f','#f3c44f',.3);
+  gift(.4,.46,.22,.26,.22,'#2f7a4b','#fff3e0',-.4);
+  gift(.02,.62,.2,.16,.2,'#f3e2c0','#c8372f',.1);
+  gift(-.66,.02,.18,.14,.18,'#3d6fa8','#ffd45a',.6);
+  gift(.66,.0,.2,.18,.2,'#c97b2c','#2f6b45',-.2);
+  // ป้ายตั้งพื้น Merry Christmas & Happy New Year
+  const sg=new THREE.Group(); sg.position.set(.95,0,.55); sg.rotation.y=-.35; G.add(sg);
+  for(const s of [-1,1]) mk(new THREE.CylinderGeometry(.012,.012,.7,6),M.brass,s*.2,.35,0,sg);
+  const sgT=tex(512,300,(g,W,H)=>{ g.fillStyle='#fff7ec'; g.fillRect(0,0,W,H); g.strokeStyle='#b8862a'; g.lineWidth=10; g.strokeRect(8,8,W-16,H-16);
+    g.strokeStyle='#2f6b45'; g.lineWidth=4; g.strokeRect(24,24,W-48,H-48); g.textAlign='center'; g.textBaseline='middle';
+    g.fillStyle='#b23a30'; g.font='600 54px Prompt, serif'; g.fillText('Merry Christmas',W/2,88);
+    g.fillStyle='#2f6b45'; g.font='600 40px Prompt, serif'; g.fillText('& Happy New Year 2027',W/2,148);
+    g.fillStyle='#6b4630'; g.font='32px Sarabun, sans-serif'; g.fillText('สุขสันต์วันคริสต์มาส · สวัสดีปีใหม่ 2570',W/2,208);
+    g.font='26px Sarabun, sans-serif'; g.fillText('🎄 กลุ่มงานการแพทย์แผนไทยฯ สสจ.สมุทรปราการ',W/2,252); });
+  mk(new THREE.BoxGeometry(.52,.31,.02),M.teakDark,0,.66,-.005,sg);
+  mk(new THREE.PlaneGeometry(.48,.28),new THREE.MeshStandardMaterial({map:sgT,roughness:.7}),0,.66,.007,sg);
+  xmasUpd=(t)=>{ if(reduceMotion){ return; }
+    for(let k=0;k<3;k++){ const on=Math.sin(t*2.2+k*2.1)>-.2; LM[k].color.set(on?cols[k]:'#3a2a20'); }
+    star.rotation.y=Math.sin(t*.6)*.5; const p=1+Math.sin(t*2.6)*.12; glow.scale.set(.6*p,.6*p,1); starM.emissiveIntensity=.8+Math.sin(t*2.6)*.25; };
+}
 /* โซฟาสีครีมนุ่มฟู (ตั้งชิดกระจก หันเข้าห้อง) */
 function buildSofa(dir,apo,yaw){
   const g=new THREE.Group(); g.position.copy(dir.clone().multiplyScalar(apo-.6)); g.rotation.y=yaw; scene.add(g);
@@ -2685,7 +2757,7 @@ async function startGuide(){
   const steps=[
     async()=>{ if(FLOOR===1 && buddy.at!=='stand'){ buddy.at='stand'; buddy.action='idle'; focusPR(); sfx.steps(3); const t0=performance.now(); while(alive() && Math.abs(buddy.len-buddy.s)>.02 && performance.now()-t0<9000) await sleep(120); if(!alive()) return ''; }
       focusPR(); buddy.action='wai'; sfx.tick(); await sleep(1100); if(!alive()) return ''; buddy.action='wave';
-      return FLOOR===1 ? 'สวัสดีค่ะ | น้องลูกประคบ ประจำเคาน์เตอร์ประชาสัมพันธ์ ค่ะ | ยินดีต้อนรับสู่ อาคารการแพทย์แผนไทย | และแพทย์ทางเลือก | สำนักงานสาธารณสุขจังหวัดสมุทรปราการ ค่ะ | อาคารนี้มี '+thaiNum(BUILDING.length)+' ชั้น ค่ะ'
+      return FLOOR===1 ? 'สวัสดีค่ะ | '+(XMAS?'Merry Christmas และสวัสดีปีใหม่ค่ะ | ต้นคริสต์มาสอยู่ที่ห้องรับแขก ข้างเคาน์เตอร์นะคะ | ':'')+'น้องลูกประคบ ประจำเคาน์เตอร์ประชาสัมพันธ์ ค่ะ | ยินดีต้อนรับสู่ อาคารการแพทย์แผนไทย | และแพทย์ทางเลือก | สำนักงานสาธารณสุขจังหวัดสมุทรปราการ ค่ะ | อาคารนี้มี '+thaiNum(BUILDING.length)+' ชั้น ค่ะ'
         : 'สวัสดีค่ะ | น้องลูกประคบ นั่งประจำเคาน์เตอร์ ชั้น '+thaiNum(FLOOR)+' ค่ะ | ถ้าอยากรู้ว่าระบบไหนอยู่ห้องไหน | ถามน้องได้เลยนะคะ'; },
     async()=>{ if(mode==='focus') closeDrawer(); await sleep(250); faceAt(N-1.25); await sleep(700); buddy.action='point'; buddy.pointAt=dirGroup?dirGroup.position.clone().setY(1.9):null;
       return `อาคารนี้มี ${thaiNum(F)} ชั้นค่ะ | ป้ายผังอาคาร ตรงนี้ | บอกว่าแต่ละชั้น เป็นแผนก หรือห้องอะไร | ตอนนี้เราอยู่ ชั้น ${thaiNum(FLOOR)} | ${f.name} ค่ะ`; },
@@ -2923,6 +2995,7 @@ function frame(){
   updateDownlights(dt);
   windCurtains(t);
   updateBuddy(dt,t); updateLift(dt,t);
+  if(xmasUpd) xmasUpd(t);   // TTM-XMAS
   if(!reduceMotion){ const gust=.6+.4*Math.sin(t*.37)*Math.sin(t*.23+1.3);
     for(const p of plants) p.layers.forEach((L,k)=>{ L.rotation.z=Math.sin(t*(1.6+k*.4)+p.ph+k)*.04*gust; L.rotation.x=Math.cos(t*(1.3+k*.3)+p.ph)*.03*gust; }); }
   if(chand){
@@ -2951,6 +3024,7 @@ const gate=document.getElementById('gate'), enterBtn=document.getElementById('en
     cats = await loadAll(); document.documentElement.style.setProperty('--acc',floorPal(FLOOR).c); initHome();
     if(!cats.length||!rooms.length) throw new Error('no data');
     paintFloorTexts();
+    if(XMAS && FLOOR===1){ const xg=document.getElementById('xmGate'); if(xg) xg.style.display=''; }   // TTM-XMAS
     N=Math.max(6,rooms.length+3); STEP=Math.PI*2/N; CAB_R = ROOM_R*Math.cos(Math.PI/(N*2)) - .56;
     buildRoom();
     rooms.forEach(buildCabinet);
@@ -3077,7 +3151,7 @@ function initHome(){
 @media print{#ttmAppInfoBtn,#ttmAppInfoBox{display:none!important}}
 </style>
 <button id="ttmAppInfoBtn" type="button" title="เกี่ยวกับแอป" aria-label="เกี่ยวกับแอป" aria-expanded="false" aria-controls="ttmAppInfoBox">ℹ️</button>
-<div id="ttmAppInfoBox" role="dialog" aria-label="เกี่ยวกับแอป"><b>เกี่ยวกับแอป</b><br>จัดทำโดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ<br>เวอร์ชัน v1.0 · อัปเดต 17 ธ.ค. 2569 เวลา 14:37 น.</div>
+<div id="ttmAppInfoBox" role="dialog" aria-label="เกี่ยวกับแอป"><b>เกี่ยวกับแอป</b><br>จัดทำโดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ<br>เวอร์ชัน 4.1 · อัปเดต 23 ธ.ค. 2569 เวลา 08:49 น.<br>🎄 ธีมคริสต์มาสและปีใหม่ 2570: ต้นคริสต์มาสที่ห้องรับแขกชั้น 1 (ถึง 3 ม.ค. 2570)</div>
 <script>
 (function(){var b=document.getElementById('ttmAppInfoBtn'),x=document.getElementById('ttmAppInfoBox');if(!b||!x)return;
 function place(){try{var p=document.getElementById('ttmPortalBack');if(!p)return;var r=p.getBoundingClientRect();if(!r.width)return;var H=window.innerHeight;b.style.left=(r.right+8)+'px';b.style.bottom=Math.max(6,H-r.bottom+(r.height-b.offsetHeight)/2)+'px';x.style.bottom=(H-r.top+10)+'px';x.style.left=Math.max(12,r.left)+'px';}catch(e){}}
