@@ -326,6 +326,7 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
         <button class="pill sm" id="bOrbit">🔄 หมุนรอบ</button>
         <button class="pill sm" id="bFit">🎯 ดูทั้ง 2 ฝั่ง</button>
         <button class="pill sm" id="bStation">⚓ สถานีป้อมพระจุลฯ</button>
+        <button class="pill sm" id="bKd">🏖️ คลองด่าน</button>
       </div>
       <div class="tview">
         <div class="row" style="gap:6px;flex-wrap:wrap">
@@ -366,7 +367,7 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
 
   <section class="card" id="secTable">
     <h2>🗓️ เวลาที่เสี่ยงท่วมสูงสุดรายวัน <small id="tbSub"></small></h2>
-    <div class="tw"><table id="tbl"><thead><tr><th>วัน</th><th>ยอดน้ำที่ป้อมพระจุลฯ</th><th>ถึงจุดที่เลือก (ปรับแล้ว)</th><th>ระดับ</th><th>ควรเลี่ยงขับรถ</th><th>ช่วงเฝ้าระวังสันดอน*</th></tr></thead><tbody></tbody></table></div>
+    <div class="tw"><table id="tbl"><thead><tr><th>วัน</th><th id="thSt">ยอดน้ำที่ป้อมพระจุลฯ</th><th>ถึงจุดที่เลือก (ปรับแล้ว)</th><th>ระดับ</th><th>ควรเลี่ยงขับรถ</th><th>ช่วงเฝ้าระวังสันดอน*</th></tr></thead><tbody></tbody></table></div>
     <p class="note">* ช่วงเฝ้าระวังที่สถานีสันดอนเจ้าพระยา ตามประกาศเตือนของเทศบาลตำบลพระสมุทรเจดีย์ที่อ้างข้อมูลกรมอุทกศาสตร์ (มีเฉพาะ 9–16 และ 23–31 ธ.ค. 2569) ความสูงที่สันดอนวัดจากระดับน้ำลงต่ำสุด จึงเป็นคนละสเกลกับป้อมพระจุลฯ</p>
   </section>
 
@@ -460,7 +461,7 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
 
 <script>
 'use strict';
-var APP_VER='1.18', APP_UPD='26 ธ.ค. 2569 เวลา 19:30 น.';
+var APP_VER='1.18', APP_UPD='26 ธ.ค. 2569 เวลา 18:54 น.';
 document.querySelectorAll('.js-ver').forEach(function(e){e.textContent=APP_VER});
 document.querySelectorAll('.js-upd').forEach(function(e){e.textContent=APP_UPD});
 var $=function(id){return document.getElementById(id)};
@@ -624,7 +625,7 @@ function modelPeakNear(t,spot,useLearn){ // หายอดน้ำของโ
   var best=null; for(var x=t-5*HRS;x<=t+5*HRS;x+=5*60000){ var v=useLearn?levelAt(x,spot):levelAt(x,spot,true); if(v!=null&&(!best||v>best.h)) best={t:x,h:v}; } return best; }
 
 /* ===== 5) ระดับเสี่ยง ===== */
-function riskOf(h,spot){ if(h==null) return {k:'na',t:'ไม่มีข้อมูล',c:'#8a9aa5',cls:'b-ok'};
+function riskOf(h,spot){ if(h==null) return {k:'na',t:'ไม่มีข้อมูล',c:'#8a9aa5',cls:'b-ok'}; h=Math.round(h*100)/100; // เทียบเกณฑ์ด้วยตัวเลขที่แสดง (ทศนิยม 2 ตำแหน่ง)
   if(h>=floodOf(spot)) return {k:'crit',t:'เสี่ยงท่วมถนน',c:'#8b1d3c',cls:'b-crit',e:'🟥'};
   if(h>=TH(spot).high) return {k:'bad',t:'เสี่ยงสูง',c:'#c0412b',cls:'b-bad',e:'🔴'};
   if(h>=TH(spot).watch) return {k:'warn',t:'เฝ้าระวัง',c:'#b07505',cls:'b-warn',e:'🟡'};
@@ -724,7 +725,7 @@ function renderTable(){
   for(var d=0;d<7;d++){ var ds=t0+d*DAYMS; if(ds>stEnd(CUR))break; var di=dayInfo(ds,CUR), k=dayKey(ds), r=riskOf(di.pk&&di.pk.h,CUR);
     rows.push('<tr'+(d===0?' class="today"':'')+'><td><b>'+fmtD(ds)+'</b></td><td>'+(di.st?fmtT(di.st.t)+' น. · '+di.st.h.toFixed(2)+' ม.':'–')+'</td><td><b>'+(di.pk?fmtT(di.pk.t)+' น. · '+di.pk.h.toFixed(2)+' ม.':'–')+'</b></td><td><span class="lv" style="background:'+r.c+'">'+r.t+'</span></td><td>'
       +(di.aw.length?di.aw.map(function(w){return fmtT(w.s)+'–'+fmtT(w.e)}).join(', '):'ขับได้ปกติ')+'</td><td>'+(CUR.side==='kd'?'–':(BAR[k]||'–'))+'</td></tr>'); }
-  $('tbl').querySelector('tbody').innerHTML=rows.join(''); $('tbSub').textContent=CUR.name+' · 7 วันข้างหน้า'; }
+  $('tbl').querySelector('tbody').innerHTML=rows.join(''); $('thSt').textContent=CUR.side==='kd'?'ยอดน้ำที่สถานีบางปะกง':'ยอดน้ำที่ป้อมพระจุลฯ'; $('tbSub').textContent=CUR.name+' · 7 วันข้างหน้า'; }
 function gcal(di){ var p=di.pk, s=p.t-60*60000, e=p.t+90*60000, z=function(t){return new Date(t).toISOString().replace(/[-:]/g,'').slice(0,15)+'Z'}, r=riskOf(p.h,CUR);
   var txt='🌊 น้ำทะเลหนุน '+CUR.name+' ~'+fmtT(p.t)+' น. ('+p.h.toFixed(2)+' ม.)';
   var det='ระดับ: '+r.e+' '+r.t+'\nยอดน้ำประมาณการ '+fmtT(p.t)+' น. สูง '+p.h.toFixed(2)+' ม. (ตารางกรมอุทกศาสตร์ '+(CUR.side==='kd'?'สถานีปากน้ำบางปะกง':'สถานีป้อมพระจุลฯ')+' ปรับตามจุดและสภาพอากาศ)\nแอป: น้องมายด์เฝ้าน้ำหนุน ปากน้ำ';
@@ -739,8 +740,8 @@ function icsDownload(){ var w=weekDays(); if(!w.length){toast('7 วันข้
   L.push('END:VCALENDAR'); var blob=new Blob([L.join('\r\n')],{type:'text/calendar'}), a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='น้ำหนุน-'+CUR.id+'-'+dayKey(Date.now())+'.ics'; document.body.appendChild(a); a.click(); a.remove(); toast('ดาวน์โหลดไฟล์ปฏิทินแล้ว เปิดไฟล์เพื่อนำเข้าได้เลยค่ะ'); }
 function renderLog(){ LEARN={}; SPOTS.forEach(function(s){LEARN[s.id]=learned(s)});
   var Lr=LEARN[CUR.id], t=[];
-  t.push(Lr.nPeak?'⏱️ จากบันทึกยอดน้ำ '+Lr.nPeak+' ครั้ง น้ำที่'+CUR.name+' มาถึง'+(Lr.lagAdj>=0?'ช้ากว่า':'เร็วกว่า')+'ที่คาดไว้ '+Math.abs(Math.round(Lr.lagAdj))+' นาที (ปรับให้แล้ว)':'⏱️ ยังไม่มีบันทึกยอดน้ำของจุดนี้ ใช้เวลาเดินทางของน้ำ '+CUR.lag+' นาทีตามการคำนวณ');
-  t.push(Lr.nRoad?'🛣️ จากบันทึกน้ำขึ้นถนน '+Lr.nRoad+' ครั้ง ระดับที่น้ำเริ่มขึ้นถนนของจุดนี้ ≈ '+Lr.flood.toFixed(2)+' ม. (ใช้แทนค่าตั้งต้น)':'🛣️ ยังไม่มีบันทึกน้ำขึ้นถนน ใช้ค่าตั้งต้น '+CFG.flood.toFixed(2)+' ม.');
+  t.push(Lr.nPeak?'⏱️ จากบันทึกยอดน้ำ '+Lr.nPeak+' ครั้ง น้ำที่'+CUR.name+' มาถึง'+(Lr.lagAdj>=0?'ช้ากว่า':'เร็วกว่า')+'ที่คาดไว้ '+Math.abs(Math.round(Lr.lagAdj))+' นาที (ปรับให้แล้ว)':'⏱️ ยังไม่มีบันทึกยอดน้ำของจุดนี้ '+(CUR.side==='kd'?'ใช้เวลายอดน้ำของสถานีปากน้ำบางปะกงตรงๆ':'ใช้เวลาเดินทางของน้ำ '+CUR.lag+' นาทีตามการคำนวณ'));
+  t.push(Lr.nRoad?'🛣️ จากบันทึกน้ำขึ้นถนน '+Lr.nRoad+' ครั้ง ระดับที่น้ำเริ่มขึ้นถนนของจุดนี้ ≈ '+Lr.flood.toFixed(2)+' ม. (ใช้แทนค่าตั้งต้น)':'🛣️ ยังไม่มีบันทึกน้ำขึ้นถนน ใช้ค่าตั้งต้น '+(CUR.side==='kd'?KD.flood:CFG.flood).toFixed(2)+' ม.'+(CUR.side==='kd'?' (เทียบสถานีบางปะกง)':''));
   $('learnTxt').innerHTML=t.join('<br>');
   var mine=LOGS.slice().sort(function(a,b){return b.t-a.t}).slice(0,12);
   $('logList').innerHTML=mine.length?'<br>'+mine.map(function(x){return '• '+fmtD(x.t)+' '+fmtT(x.t)+' น. · '+spotById(x.spot).name+' · '+(x.type==='peak'?'น้ำขึ้นสูงสุด':'น้ำเริ่มขึ้นถนน')}).join('<br>'):''; }
@@ -1255,6 +1256,7 @@ function bind(){
   $('bSat').onclick=function(){ if(!map)return; sat=!sat; this.classList.toggle('on',sat); setStyle(); };
   $('bOrbit').onclick=function(){ orbit(!orbitH); };
   $('bFit').onclick=function(){ if(map) map.flyTo({center:[100.5885,13.5945],zoom:14.6,pitch:d3?60:0,bearing:-28,duration:1400}); };
+  $('bKd').onclick=function(){ var k=spotById('kd_market'); CUR=k; CFG.spot=k.id; lsSet('tidewatch.cfg',CFG); renderAll(); flyTo(k); };
   $('bStation').onclick=function(){ if(map) map.flyTo({center:[100.588,13.567],zoom:12.6,pitch:d3?50:0,bearing:-10,duration:1600}); };
   $('bW7').onclick=function(){ WSPAN=7; this.classList.add('on'); $('bW1').classList.remove('on'); renderChart(); };
   $('bW1').onclick=function(){ WSPAN=2; this.classList.add('on'); $('bW7').classList.remove('on'); renderChart(); };
