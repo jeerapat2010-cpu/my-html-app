@@ -150,7 +150,13 @@ select,input,textarea{background:var(--card);border-radius:12px;box-shadow:inset
 #add:active,#runall:active,#wordall:active,#pick:active,#shoot:active,#demo:active{box-shadow:0 2px 4px var(--sh)}
 dialog{border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.4)}
 @media(max-width:760px){nav .case{flex:0 0 190px}header .cup{height:104px;width:104px;right:8px}header h1,header p{max-width:calc(100% - 100px)}}
-@media(prefers-reduced-motion:reduce){button{transition:none}}
+.walk{position:relative;padding-top:46px}.walk::after{content:"";position:absolute;right:2px;top:14px;width:20px;height:32px;background:linear-gradient(#ff7fa3,#ff7fa3) 3px 0/15px 13px no-repeat,linear-gradient(var(--dim),var(--dim)) 0 0/3px 100% no-repeat}
+#tt{position:absolute;top:5px;left:calc((100% - 86px)*var(--p,0));width:64px;height:44px;z-index:1;overflow:visible;transition:left 1.6s linear}
+#tt .leg,#tt .head,#tt .hop{transform-box:fill-box}#tt .leg{transform-origin:50% 15%}#tt .hop{transform-origin:50% 100%}#tt .head{transform-origin:0 100%}
+.go #tt .hop{animation:tt-hop .5s ease-in-out infinite}.go #tt .a{animation:tt-leg .5s ease-in-out infinite alternate}.go #tt .b{animation:tt-leg .5s ease-in-out infinite alternate-reverse}.go #tt .head{animation:tt-head 1s ease-in-out infinite}
+@keyframes tt-hop{0%,100%{transform:rotate(-3deg)}50%{transform:translateY(-3px) rotate(3deg)}}@keyframes tt-leg{from{transform:rotate(-26deg)}to{transform:rotate(26deg)}}@keyframes tt-head{0%,100%{transform:translateX(-1px)}50%{transform:translateX(2px) rotate(5deg)}}
+.walk .prog{margin-top:0}.prog i{width:calc((100% - 32px)*var(--p,0) + 32px);transition:width 1.6s linear}
+@media(prefers-reduced-motion:reduce){button{transition:none}#tt,#tt *,.prog i{animation:none!important;transition:none!important}}
 main{padding-bottom:110px}#settings{width:min(520px,94vw)}#keyform{padding:18px 20px;display:grid;gap:12px}#keyform h2{margin:0}#keyform p{margin:0}#keyform .row{position:static;padding:0;border:0}#keyform .keep{display:flex;align-items:center;gap:10px;min-height:44px}#keep{width:22px;min-height:22px;height:22px;box-shadow:none}#keyform a{color:var(--go)}
 </style>
 </head>
@@ -186,7 +192,7 @@ main{padding-bottom:110px}#settings{width:min(520px,94vw)}#keyform{padding:18px 
 </div>
 <ul class="files" id="files"></ul>
 <div class="row"><button id="run" class="main" type="button">ตรวจรายนี้</button><button id="stop" type="button" hidden>หยุด</button><button id="again" type="button" hidden>ตรวจใหม่ทั้งชุด</button><button id="del" type="button">ลบรายนี้</button></div>
-<div id="prog" hidden><div class="prog"><i id="bar"></i></div><div id="ptext" role="status"></div></div>
+<div id="prog" class="go" hidden><div class="walk"><svg id="tt" viewBox="0 0 64 44" aria-hidden="true"><g class="hop"><path d="M9 31 2 35l9 1z" fill="#5fbf6f"/><g fill="#4aa85c"><rect class="leg a" x="15" y="29" width="9" height="13" rx="4.5"/><rect class="leg b" x="36" y="29" width="9" height="13" rx="4.5"/></g><g class="head"><path d="M42 31c5 1 6-4 6-9h9c0 8-4 14-13 14z" fill="#7ed88a"/><circle cx="53" cy="17" r="9" fill="#7ed88a"/><circle cx="56" cy="15" r="2.4" fill="#0e333d"/><circle cx="56.8" cy="14.2" r=".8" fill="#fff"/><circle cx="51" cy="20" r="2.2" fill="#ff9fb8"/><path d="M55 21q3 1.5 5-1" fill="none" stroke="#0e333d" stroke-width="1.5" stroke-linecap="round"/></g><path d="M7 33C7 15 16 6 27 6s20 9 20 27z" fill="#ff9f5a"/><path d="m27 11 8 6-3 9H22l-3-9z" fill="#ffd45e"/><path d="M12 24l5-3 3 8-9 2zM42 24l-5-3-3 8 9 2z" fill="#ff7fa3"/><rect x="5" y="30" width="44" height="6" rx="3" fill="#ffe7b0"/><g fill="#7ed88a"><rect class="leg b" x="10" y="31" width="9" height="13" rx="4.5"/><rect class="leg a" x="32" y="31" width="9" height="13" rx="4.5"/></g></g></svg><div class="prog"><i id="bar"></i></div></div><div id="ptext" role="status"></div></div>
 <div id="msg" role="alert" hidden></div>
 <section id="out"></section>
 <details id="crit"><summary>เกณฑ์ที่ใช้ตรวจ และที่มาของแต่ละข้อ</summary><div class="scroll"><table><thead><tr><th>ข้อ</th><th>รายการ</th><th>ที่มา</th></tr></thead><tbody id="rules"></tbody></table></div></details>
@@ -620,6 +626,7 @@ async function check(k, fresh) {
     if (e?.code !== 'cancelled') { say(e?.code === 'pages' || e?.show ? e.message : ERR[e?.code] || 'ตรวจไม่สำเร็จ กดตรวจอีกครั้งได้เลย หน้าที่อ่านแล้วไม่ต้องอ่านซ้ำ'); busy = null; progress(null); draw(); return false; }
     busy = null; progress(null); draw(); return false;
   }
+  progress(1, 'ตรวจเสร็จแล้ว'); await new Promise(ok => setTimeout(ok, 1700)); // ให้เต่าเดินถึงธงก่อนแสดงผล
   busy = null; progress(null); draw(); autosave(k); return true;
 }
 
@@ -637,7 +644,7 @@ const title = k => k.name || k.result?.applicant || (k.files[0]?.name.replace(/\
 // ---------- หน้าจอ ----------
 const say = t => { $('msg').textContent = t; $('msg').hidden = false; };
 const hideMsg = () => { $('msg').hidden = true; };
-function progress(f, t) { $('prog').hidden = f == null; if (f != null) { $('bar').style.width = Math.max(3, f * 100) + '%'; $('ptext').textContent = t; } }
+function progress(f, t) { $('prog').hidden = f == null; if (f != null) { $('prog').style.setProperty('--p', Math.min(1, f)); $('ptext').textContent = t; } }
 const pageBtns = pages => pages.length ? el('div', {className:'pages'}, ...pages.map(p => el('button', {type:'button', textContent:`หน้า ${p}`, onclick: () => view(p)}))) : null;
 let vp = 1, vurl;
 function view(p) {
@@ -1007,7 +1014,7 @@ window.addEventListener('load',fit);window.addEventListener('resize',fit);setTim
 @media print{#ttmAppInfoBtn,#ttmAppInfoBox{display:none!important}}
 </style>
 <button id="ttmAppInfoBtn" type="button" title="เกี่ยวกับแอป" aria-label="เกี่ยวกับแอป" aria-expanded="false" aria-controls="ttmAppInfoBox">ℹ️</button>
-<div id="ttmAppInfoBox" role="dialog" aria-label="เกี่ยวกับแอป"><b>เกี่ยวกับแอป</b><br>จัดทำโดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ<br>เวอร์ชัน v1.2 · อัปเดต 28 ธ.ค. 2569 เวลา 10:59 น.</div>
+<div id="ttmAppInfoBox" role="dialog" aria-label="เกี่ยวกับแอป"><b>เกี่ยวกับแอป</b><br>จัดทำโดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ<br>เวอร์ชัน v1.3 · อัปเดต 28 ธ.ค. 2569 เวลา 11:10 น.</div>
 <script>
 (function(){var b=document.getElementById('ttmAppInfoBtn'),x=document.getElementById('ttmAppInfoBox');if(!b||!x)return;
 function place(){try{var p=document.getElementById('ttmPortalBack');if(!p)return;var r=p.getBoundingClientRect();if(!r.width)return;var H=window.innerHeight;b.style.left=(r.right+8)+'px';b.style.bottom=Math.max(6,H-r.bottom+(r.height-b.offsetHeight)/2)+'px';x.style.bottom=(H-r.top+10)+'px';x.style.left=Math.max(12,r.left)+'px';}catch(e){}}
