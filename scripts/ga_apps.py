@@ -1,0 +1,187 @@
+"""ดึงยอดเข้าใช้รายแอปของพอร์ทัล TTM จาก Google Analytics 4 แล้วเขียนเป็น visits.json
+ให้หน้า 27-PortalPulse.html อ่านไปแสดง (ทำงานผ่าน .github/workflows/ga-apps.yml วันละครั้ง)
+
+- ใช้ service account key จาก GitHub Secret ชื่อ GA_SA_KEY (ห้ามใส่คีย์ในไฟล์ใดๆ ใน repo)
+- Property ID อ่านจาก GitHub Variable ชื่อ GA_PROPERTY_ID (ถ้าไม่ตั้ง ใช้ค่าเดิมที่ ga_stats.py ใช้)
+- นับเฉพาะหน้าที่เป็นการ์ดสาธารณะในพอร์ทัล (ไม่รวมการ์ด data-private) หน้าอื่นรวมเป็น "หน้าอื่นๆ"
+โดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ
+"""
+import os, re, json, html, datetime
+from zoneinfo import ZoneInfo
+from collections import defaultdict
+from google.oauth2 import service_account
+from google.analytics.data_v1beta import BetaAnalyticsDataClient
+from google.analytics.data_v1beta.types import (RunReportRequest, DateRange, Metric, Dimension,
+    FilterExpression, FilterExpressionList, Filter, OrderBy)
+
+PROP = (os.environ.get('GA_PROPERTY_ID') or '557339187').strip()
+BASE = '/my-html-app/'
+creds = service_account.Credentials.from_service_account_info(json.loads(os.environ['GA_SA_KEY']),
+    scopes=['https://www.googleapis.com/auth/analytics.readonly'])
+client = BetaAnalyticsDataClient(credentials=creds)
+notes = []
+
+# ---------- 1) อ่านรายชื่อแอปจากการ์ดใน index.html ----------
+src = open('index.html', encoding='utf-8').read()
+cats, pos = {}, []
+for m in re.finditer(r'<section class="cat[^"]*" id="(cat-[\w-]+)"', src):
+    h = re.search(r'<h2>(.*?)</h2>', src[m.end():m.end() + 3000], re.S)
+    name = re.sub(r'<[^>]+>', '', h.group(1)).strip() if h else m.group(1)
+    cats[m.group(1)] = html.unescape(re.sub(r'\s+', ' ', name))
+    pos.append((m.start(), m.group(1)))
+
+def cat_at(i):
+    c = None
+    for p, cid in pos:
+        if p <= i: c = cid
+    return c
+
+apps, private = {}, set()
+for m in re.finditer(r'<a\s+([^>]*class="card[^"]*"[^>]*)>(.*?)</a>', src, re.S):
+    attrs, inner = m.group(1), m.group(2)
+    href = re.search(r'href="([^"]+)"', attrs)
+    if not href: continue
+    href = html.unescape(href.group(1)).split('#')[0].split('?')[0]
+    if re.match(r'^(https?:)?//', href) or not href or href.startswith(('mailto:', 'javascript:')): continue
+    path = BASE + href.lstrip('./')
+    if path.endswith('/'): path += 'index.html'
+    if 'data-private' in attrs:
+        private.add(path); continue
+    t = re.search(r'<span class="card-title">(.*?)(<span class="tag|</span>)', inner, re.S)
+    dn = re.search(r'data-name="([^"]*)"', attrs)
+    name = re.sub(r'<[^>]+>', '', t.group(1)).strip() if t else (dn.group(1) if dn else href)
+    dc = re.search(r'data-cat="([^"]+)"', attrs)
+    cid = dc.group(1) if dc else (cat_at(m.start()) or 'other')
+    apps.setdefault(path, {'path': path, 'file': href, 'name': html.unescape(re.sub(r'\s+', ' ', name))[:90],
+                           'cat': cid})
+PORTAL = {BASE, BASE + 'index.html'}
+print(len(apps), 'apps in portal,', len(private), 'private skipped')
+
+def norm(p):
+    p = (p or '').split('?')[0].split('#')[0]
+    try: p = __import__('urllib.parse').parse.unquote(p)
+    except Exception: pass
+    return p
+
+def key_of(p):
+    p = norm(p)
+    if p in PORTAL: return 'portal'
+    if p in apps: return p
+    if p.endswith('/') and p + 'index.html' in apps: return p + 'index.html'
+    return None  # หน้าอื่น/หน้าส่วนตัว -> ไม่แยกรายชื่อ
+
+# ---------- 2) ตัวช่วยเรียก GA4 Data API ----------
+PAGE_FILTER = FilterExpression(filter=Filter(field_name='pagePath',
+    string_filter=Filter.StringFilter(match_type=Filter.StringFilter.MatchType.BEGINS_WITH, value=BASE)))
+
+def run(dims, mets, start, end=None, filt=PAGE_FILTER, limit=100000, order=None):
+    req = RunReportRequest(property=f'properties/{PROP}', date_ranges=[DateRange(start_date=start, end_date=end or days[-1])],
+        dimensions=[Dimension(name=d) for d in dims], metrics=[Metric(name=x) for x in mets], limit=limit)
+    if filt is not None: req.dimension_filter = filt
+    if order: req.order_bys = order
+    out = []
+    for r in client.run_report(req).rows:
+        out.append([d.value for d in r.dimension_values] + [float(v.value) for v in r.metric_values])
+    return out
+
+def try_run(label, *a, **k):
+    try: return run(*a, **k)
+    except Exception as e:
+        notes.append(f'{label}: {type(e).__name__}: {str(e)[:160]}'); print('WARN', label, e); return []
+
+# วันที่ตามเวลาไทย (GA4 ของพอร์ทัลตั้งเขตเวลาไทย) นับถึงเมื่อวาน ข้อมูลวันนี้ยังไม่ครบ
+today = datetime.datetime.now(ZoneInfo('Asia/Bangkok')).date()
+yday = today - datetime.timedelta(days=1)
+days = [(yday - datetime.timedelta(days=i)).isoformat() for i in range(89, -1, -1)]
+didx = {d: i for i, d in enumerate(days)}
+gdate = lambda s: f'{s[:4]}-{s[4:6]}-{s[6:]}'
+
+# ภาพรวมทั้งเว็บ (ช่วง 7/30/90 วัน) — ผู้ใช้ไม่บวกข้ามวันได้ จึงดึงแยกแต่ละช่วง
+totals = {}
+for n in (7, 30, 90):
+    r = run([], ['activeUsers', 'newUsers', 'sessions', 'screenPageViews', 'averageSessionDuration', 'engagementRate'], days[-n])
+    v = r[0] if r else [0] * 6
+    totals[f'd{n}'] = {'users': int(v[0]), 'newUsers': int(v[1]), 'sessions': int(v[2]), 'views': int(v[3]),
+                       'avgSec': round(v[4], 1), 'engRate': round(v[5], 4)}
+
+# รายวัน 90 วัน
+daily = {d: {'d': d, 'users': 0, 'sessions': 0, 'views': 0} for d in days}
+for d, u, s, v in run(['date'], ['activeUsers', 'sessions', 'screenPageViews'], days[0]):
+    d = gdate(d)
+    if d in daily: daily[d].update(users=int(u), sessions=int(s), views=int(v))
+
+# รายแอป รายวัน (ยอดเปิดดู) 90 วัน
+series = defaultdict(lambda: [0] * 90)
+other = {'views7': 0, 'views30': 0, 'views90': 0}
+for d, p, v in run(['date', 'pagePath'], ['screenPageViews'], days[0]):
+    d = gdate(d); k = key_of(p)
+    if d not in didx: continue
+    i = didx[d]
+    if k is None:
+        other['views90'] += int(v)
+        if i >= 60: other['views30'] += int(v)
+        if i >= 83: other['views7'] += int(v)
+        continue
+    series[k][i] += int(v)
+
+# ผู้ใช้รายแอป (ช่วง 7/30/90)
+users = defaultdict(dict)
+for n in (7, 30, 90):
+    for p, u, s in run(['pagePath'], ['activeUsers', 'sessions'], days[-n]):
+        k = key_of(p)
+        if k: users[k][f'users{n}'] = users[k].get(f'users{n}', 0) + int(u)
+
+# เหตุการณ์ app_open (ตามหน้าแอป) และ app_click (กดจากพอร์ทัล ต้องมี custom dimension app_path)
+opens = defaultdict(int)
+ev_filter = FilterExpression(and_group=FilterExpressionList(expressions=[PAGE_FILTER,
+    FilterExpression(filter=Filter(field_name='eventName', string_filter=Filter.StringFilter(value='app_open')))]))
+for p, c in try_run('app_open', ['pagePath'], ['eventCount'], days[-30], filt=ev_filter):
+    k = key_of(p)
+    if k: opens[k] += int(c)
+clicks = defaultdict(int); click_src = defaultdict(int)
+ck_filter = FilterExpression(filter=Filter(field_name='eventName', string_filter=Filter.StringFilter(value='app_click')))
+for ap, c in try_run('app_click (ต้องลงทะเบียน custom dimension app_path ใน GA4)', ['customEvent:app_path'], ['eventCount'], days[-30], filt=ck_filter):
+    k = key_of(ap)
+    if k: clicks[k] += int(c)
+for s, c in try_run('click_source (ต้องลงทะเบียน custom dimension click_source ใน GA4)', ['customEvent:click_source'], ['eventCount'], days[-30], filt=ck_filter):
+    click_src[s] += int(c)
+
+# อุปกรณ์ ช่องทาง เมือง ชั่วโมง×วัน (30 วัน)
+devices = [{'k': d, 'users': int(u)} for d, u in run(['deviceCategory'], ['activeUsers'], days[-30])]
+channels = [{'k': c, 'sessions': int(s)} for c, s in run(['sessionDefaultChannelGroup'], ['sessions'], days[-30])]
+cities = sorted([{'k': c, 'users': int(u)} for c, u in run(['city'], ['activeUsers'], days[-30]) if c and c != '(not set)'],
+                key=lambda x: -x['users'])[:12]
+heat = [[0] * 24 for _ in range(7)]
+for wd, hr, v in run(['dayOfWeek', 'hour'], ['screenPageViews'], days[-30]):
+    heat[int(wd)][int(hr)] += int(v)
+
+# ---------- 3) รวมผล ----------
+def pack(k, meta):
+    s = series.get(k, [0] * 90)
+    u = users.get(k, {})
+    return dict(meta, views7=sum(s[83:]), views30=sum(s[60:]), views90=sum(s),
+                users7=u.get('users7', 0), users30=u.get('users30', 0), users90=u.get('users90', 0),
+                opens30=opens.get(k, 0), clicks30=clicks.get(k, 0),
+                prev30=sum(s[30:60]), spark=s[60:])
+
+rows = [pack(k, meta) for k, meta in apps.items()]
+rows.sort(key=lambda x: (-x['views30'], -x['views90'], x['name']))
+catsum = defaultdict(lambda: {'views30': 0, 'views90': 0, 'apps': 0, 'active': 0})
+for r in rows:
+    c = catsum[r['cat']]; c['views30'] += r['views30']; c['views90'] += r['views90']; c['apps'] += 1
+    c['active'] += 1 if r['views30'] > 0 else 0
+out = {
+    'generated': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+    'range': {'start': days[0], 'end': days[-1]},
+    'totals': totals,
+    'daily': [daily[d] for d in days],
+    'portal': pack('portal', {'path': BASE, 'file': 'index.html', 'name': 'หน้าพอร์ทัล (index)', 'cat': 'portal'}),
+    'apps': rows,
+    'other': other,
+    'categories': [dict(id=c, name=cats.get(c, c), **v) for c, v in sorted(catsum.items(), key=lambda x: -x[1]['views30'])],
+    'devices': devices, 'channels': channels, 'cities': cities, 'heat': heat,
+    'clickSources': [{'k': k, 'n': v} for k, v in sorted(click_src.items(), key=lambda x: -x[1])],
+    'notes': notes,
+}
+json.dump(out, open('visits.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+print('wrote visits.json:', len(rows), 'apps,', totals['d30'], 'notes:', notes)

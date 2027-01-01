@@ -1,0 +1,45 @@
+# ดึงยอดเข้าใช้รายแอปจาก GA4 วันละครั้ง -> visits.json (ให้หน้า 27-PortalPulse.html อ่าน)
+# ต้องตั้งค่าก่อน: Secret GA_SA_KEY (ไฟล์ JSON ของ service account) และ Variable GA_PROPERTY_ID (เลข Property GA4)
+# ถ้ายังไม่มี GA_SA_KEY งานจะข้ามไปเฉยๆ ไม่ error · ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ
+name: GA per-app visits
+
+on:
+  schedule:
+    - cron: '20 23 * * *'   # ทุกวัน 06:20 น. เวลาไทย
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ga-apps
+  cancel-in-progress: false
+
+jobs:
+  visits:
+    runs-on: ubuntu-latest
+    env:
+      GA_SA_KEY: ${{ secrets.GA_SA_KEY }}
+      GA_PROPERTY_ID: ${{ vars.GA_PROPERTY_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No key yet
+        if: ${{ env.GA_SA_KEY == '' }}
+        run: echo "ยังไม่ได้ตั้ง Secret GA_SA_KEY — ข้ามการดึงข้อมูล (หน้า Portal Pulse จะแสดงโหมดรอข้อมูล)"
+
+      - if: ${{ env.GA_SA_KEY != '' }}
+        uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+
+      - name: Fetch GA4 per-app report
+        if: ${{ env.GA_SA_KEY != '' }}
+        run: pip install -q google-analytics-data google-auth && python scripts/ga_apps.py
+
+      - name: Commit visits.json
+        if: ${{ env.GA_SA_KEY != '' }}
+        run: |
+          git config user.name "ga-apps-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add visits.json
+          git diff --cached --quiet || (git commit -m "chore: update GA per-app visits [skip ci]" && git pull --rebase -q && git push)

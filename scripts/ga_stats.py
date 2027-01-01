@@ -5,7 +5,7 @@ from google.analytics.data_v1beta import BetaAnalyticsDataClient
 from google.analytics.data_v1beta.types import (RunReportRequest, DateRange, Metric,
     FilterExpression, Filter)
 
-PROP = os.environ.get('GA_PROPERTY_ID', '557339187')
+PROP = (os.environ.get('GA_PROPERTY_ID') or '557339187').strip()
 creds = service_account.Credentials.from_service_account_info(json.loads(os.environ['GA_SA_KEY']),
     scopes=['https://www.googleapis.com/auth/analytics.readonly'])
 client = BetaAnalyticsDataClient(credentials=creds)
