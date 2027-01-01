@@ -6,7 +6,7 @@
 - นับเฉพาะหน้าที่เป็นการ์ดสาธารณะในพอร์ทัล (ไม่รวมการ์ด data-private) หน้าอื่นรวมเป็น "หน้าอื่นๆ"
 โดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ
 """
-import os, re, json, html, datetime
+import os, re, json, html, datetime, urllib.parse
 from zoneinfo import ZoneInfo
 from collections import defaultdict
 from google.oauth2 import service_account
@@ -41,7 +41,7 @@ for m in re.finditer(r'<a\s+([^>]*class="card[^"]*"[^>]*)>(.*?)</a>', src, re.S)
     attrs, inner = m.group(1), m.group(2)
     href = re.search(r'href="([^"]+)"', attrs)
     if not href: continue
-    href = html.unescape(href.group(1)).split('#')[0].split('?')[0]
+    href = urllib.parse.unquote(html.unescape(href.group(1)).split('#')[0].split('?')[0])
     if re.match(r'^(https?:)?//', href) or not href or href.startswith(('mailto:', 'javascript:')): continue
     path = BASE + href.lstrip('./')
     if path.endswith('/'): path += 'index.html'
@@ -59,8 +59,7 @@ print(len(apps), 'apps in portal,', len(private), 'private skipped')
 
 def norm(p):
     p = (p or '').split('?')[0].split('#')[0]
-    try: p = __import__('urllib.parse').parse.unquote(p)
-    except Exception: pass
+    p = urllib.parse.unquote(p)
     return p
 
 def key_of(p):

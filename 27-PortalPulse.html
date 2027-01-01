@@ -104,8 +104,9 @@ main{max-width:1180px;margin:0 auto;padding:14px 14px 100px}
 .card h3{font-size:14.5px;color:var(--ink2);margin:12px 0 4px}
 .muted{color:var(--txt-soft);font-size:13.5px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}
-@media (max-width:900px){.grid2{grid-template-columns:1fr}}
+.grid2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px}
+.grid2>*{min-width:0}
+@media (max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
 .banner{position:relative;overflow:hidden;border-radius:22px;padding:18px 20px;margin-bottom:14px;color:#fff;background:linear-gradient(120deg,#6d4a35,#9a6a4a 45%,#b98a63 75%,#8d6a4f);box-shadow:0 14px 30px -12px rgba(90,55,35,.55),inset 0 1px 0 rgba(255,255,255,.25)}
 .banner::after{content:"";position:absolute;right:-40px;top:-40px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(255,236,214,.35),transparent 65%)}
 .banner h2{font-size:19px;margin-bottom:2px}
@@ -319,7 +320,7 @@ ol.steps code,.muted code{background:#f1e4d8;border-radius:6px;padding:0 5px;fon
 
 <script>
 /* ===== Portal Pulse · ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ ===== */
-var APP_VER='v1.0', APP_UPDATED='2 ม.ค. 2570 เวลา 05:20 น.';
+var APP_VER='v1.0.1', APP_UPDATED='2 ม.ค. 2570 เวลา 05:35 น.';
 /* ลิงก์ฝัง Looker Studio ที่ใช้ถาวร (น้องมายด์ใส่ให้เมื่อพี่ส่งลิงก์มา) */
 var LOOKER_URL='';
 var CREDIT='ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ';
@@ -394,7 +395,8 @@ function makeDemo(x){var seed=7;function rnd(){seed=(seed*16807)%2147483647;retu
   var cats=Object.keys(cm).map(function(k){var n=(x.cats.filter(function(c){return c.id===k})[0]||{}).name;return Object.assign(cm[k],{name:n||k})}).sort(function(a,b){return b.views30-a.views30});
   var heat=[];for(var w=0;w<7;w++){heat.push([]);for(var h=0;h<24;h++){var base=(h>=8&&h<=17)?(w>0&&w<6?1:.3):(h>=19&&h<=22?.45:.05);heat[w].push(Math.round(base*30*(0.5+rnd())))}}
   apps.sort(function(a,b){return b.views30-a.views30});
-  return{generated:new Date().toISOString(),range:{start:days[0],end:days[89]},totals:{d7:tot(7),d30:tot(30),d90:tot(90)},daily:daily,apps:apps,categories:cats,
+  var ps=[];for(var q=0;q<90;q++)ps.push(Math.round(daily[q].views*.18));var portal={views7:ps.slice(83).reduce(function(p,c){return p+c},0),views30:ps.slice(60).reduce(function(p,c){return p+c},0),views90:ps.reduce(function(p,c){return p+c},0)};
+  return{portal:portal,generated:new Date().toISOString(),range:{start:days[0],end:days[89]},totals:{d7:tot(7),d30:tot(30),d90:tot(90)},daily:daily,apps:apps,categories:cats,
     devices:[{k:'mobile',users:620},{k:'desktop',users:410},{k:'tablet',users:45}],channels:[{k:'Direct',sessions:900},{k:'Organic Social',sessions:260},{k:'Referral',sessions:120},{k:'Organic Search',sessions:80}],
     cities:[{k:'Samut Prakan',users:520},{k:'Bangkok',users:310},{k:'Nonthaburi',users:40}],heat:heat,
     clickSources:[{k:'portal',n:700},{k:'search',n:160},{k:'favorites',n:120},{k:'recent',n:60}],notes:[],other:{views7:0,views30:0,views90:0}};
@@ -412,8 +414,8 @@ function renderOverview(){
   $('tiles').innerHTML=tiles.map(function(x){return'<div class="tile"><div class="k">'+x[0]+'</div><div class="v">'+esc(x[1])+'</div><div class="s">'+esc(x[2])+'</div></div>'}).join('');
   var dl=D.daily.slice(-RANGE);
   mkChart('cDaily',{type:'line',data:{labels:dl.map(function(d){return thDate(d.d,true)}),datasets:[
-    {label:'ยอดเปิดดู',data:dl.map(function(d){return d.views}),borderColor:'#a5603a',backgroundColor:'rgba(226,176,133,.28)',fill:true,tension:.35,pointRadius:RANGE>30?0:2},
-    {label:'ผู้ใช้',data:dl.map(function(d){return d.users}),borderColor:'#7fa596',backgroundColor:'rgba(127,165,150,.12)',fill:false,tension:.35,pointRadius:RANGE>30?0:2}]},
+    {label:'ยอดเปิดดู',data:dl.map(function(d){return d.views}),borderColor:'#a5603a',backgroundColor:'rgba(226,176,133,.28)',fill:true,tension:.3,pointRadius:RANGE>30?0:2},
+    {label:'ผู้ใช้',data:dl.map(function(d){return d.users}),borderColor:'#7fa596',backgroundColor:'rgba(127,165,150,.12)',fill:false,tension:.3,pointRadius:RANGE>30?0:2}]},
     options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom'}},scales:{y:{beginAtZero:true,ticks:{precision:0}},x:{ticks:{maxTicksLimit:10}}}}});
   var k=sumKey(RANGE),top=D.apps.slice().sort(function(a,b){return b[k]-a[k]}).filter(function(a){return a[k]>0}).slice(0,10);
   mkChart('cTop',{type:'bar',data:{labels:top.map(function(a){return a.name.length>28?a.name.slice(0,27)+'…':a.name}),datasets:[{label:'ยอดเปิดดู '+RANGE+' วัน',data:top.map(function(a){return a[k]}),backgroundColor:top.map(function(a,i){return PAL[i%PAL.length]}),borderRadius:8}]},
@@ -502,7 +504,7 @@ window.addEventListener('load',fit);window.addEventListener('resize',fit);setTim
 @media print{#ttmAppInfoBtn,#ttmAppInfoBox{display:none!important}}
 </style>
 <button id="ttmAppInfoBtn" type="button" title="เกี่ยวกับแอป" aria-label="เกี่ยวกับแอป" aria-expanded="false" aria-controls="ttmAppInfoBox">ℹ️</button>
-<div id="ttmAppInfoBox" role="dialog" aria-label="เกี่ยวกับแอป"><b>เกี่ยวกับแอป</b><br>จัดทำโดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ<br>เวอร์ชัน v1.0 · อัปเดต 2 ม.ค. 2570 เวลา 05:20 น.</div>
+<div id="ttmAppInfoBox" role="dialog" aria-label="เกี่ยวกับแอป"><b>เกี่ยวกับแอป</b><br>จัดทำโดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ<br>เวอร์ชัน v1.0.1 · อัปเดต 2 ม.ค. 2570 เวลา 05:35 น.</div>
 <script>
 (function(){var b=document.getElementById('ttmAppInfoBtn'),x=document.getElementById('ttmAppInfoBox');if(!b||!x)return;
 function place(){try{var p=document.getElementById('ttmPortalBack');if(!p)return;var r=p.getBoundingClientRect();if(!r.width)return;var H=window.innerHeight;b.style.left=(r.right+8)+'px';b.style.bottom=Math.max(6,H-r.bottom+(r.height-b.offsetHeight)/2)+'px';x.style.bottom=(H-r.top+10)+'px';x.style.left=Math.max(12,r.left)+'px';}catch(e){}}
