@@ -159,6 +159,45 @@ heat = [[0] * 24 for _ in range(7)]
 for wd, hr, v in run(['dayOfWeek', 'hour'], ['screenPageViews'], days[-30]):
     heat[int(wd)][int(hr)] += int(v)
 
+# ---------- 2b) พื้นที่ที่เข้ามาดู (ประเทศ / จังหวัด / เมือง) + พิกัดจาก OpenStreetMap (เก็บแคชใน geo_cache.json) ----------
+geo = {}
+for n in (7, 30, 90):
+    rows_g = try_run(f'geo d{n}', ['country', 'region', 'city'], ['activeUsers', 'sessions', 'screenPageViews'], days[-n])
+    geo[f'd{n}'] = [{'country': c, 'region': r, 'city': ct, 'users': int(u), 'sessions': int(se), 'views': int(v)}
+                    for c, r, ct, u, se, v in rows_g]
+
+def geocode_all():
+    import time, urllib.request
+    try: cache = json.load(open('geo_cache.json', encoding='utf-8'))
+    except Exception: cache = {}
+    want = []
+    for r in geo.get('d90', []):
+        c, rg, ct = r['country'], r['region'], r['city']
+        if not c or c == '(not set)': continue
+        want.append((c, '', ''))
+        if rg and rg != '(not set)':
+            want.append((c, rg, ''))
+            if ct and ct != '(not set)': want.append((c, rg, ct))
+    done = 0
+    for c, rg, ct in dict.fromkeys(want):
+        k = '|'.join((c, rg, ct))
+        if k in cache or done >= 150: continue
+        q = {'format': 'jsonv2', 'limit': '1', 'country': c}
+        if rg: q['state'] = rg
+        if ct: q['city'] = ct
+        url = 'https://nominatim.openstreetmap.org/search?' + urllib.parse.urlencode(q)
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'TTM-PortalPulse/1.0 (daily GA4 summary)', 'Accept-Language': 'th,en'})
+            res = json.loads(urllib.request.urlopen(req, timeout=20).read().decode('utf-8'))
+            cache[k] = [round(float(res[0]['lat']), 4), round(float(res[0]['lon']), 4)] if res else None
+        except Exception as e:
+            print('geocode fail', k, e); time.sleep(2)
+        done += 1; time.sleep(1.2)   # นโยบาย Nominatim: ไม่เกิน 1 ครั้งต่อวินาที
+    json.dump(cache, open('geo_cache.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=0, sort_keys=True)
+    return {k: v for k, v in cache.items() if v}
+try: places = geocode_all()
+except Exception as e: places = {}; notes.append(f'geocode: {type(e).__name__}: {str(e)[:120]}')
+
 # ---------- 3) รวมผล ----------
 def pack(k, meta):
     s = series.get(k, [0] * 90)
@@ -184,6 +223,7 @@ out = {
     'other': other,
     'categories': [dict(id=c, name=cats.get(c, c), **v) for c, v in sorted(catsum.items(), key=lambda x: -x[1]['views30'])],
     'devices': devices, 'channels': channels, 'cities': cities, 'heat': heat,
+    'geo': geo, 'places': places,
     'clickSources': [{'k': k, 'n': v} for k, v in sorted(click_src.items(), key=lambda x: -x[1])],
     'notes': notes,
 }
