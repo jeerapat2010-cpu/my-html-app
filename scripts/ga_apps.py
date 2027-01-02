@@ -1,7 +1,8 @@
 """ดึงยอดเข้าใช้รายแอปของพอร์ทัล TTM จาก Google Analytics 4 แล้วเขียนเป็น visits.json
 ให้หน้า 27-PortalPulse.html อ่านไปแสดง (ทำงานผ่าน .github/workflows/ga-apps.yml วันละครั้ง)
 
-- ใช้ service account key จาก GitHub Secret ชื่อ GA_SA_KEY (ห้ามใส่คีย์ในไฟล์ใดๆ ใน repo)
+- เชื่อม GA4 แบบไม่ใช้คีย์ผ่าน Workload Identity Federation (Variables GCP_WIF_PROVIDER, GCP_SA_EMAIL)
+  หรือแบบเดิมด้วยคีย์ใน GitHub Secret ชื่อ GA_SA_KEY (ห้ามใส่คีย์ในไฟล์ใดๆ ใน repo)
 - Property ID อ่านจาก GitHub Variable ชื่อ GA_PROPERTY_ID (ถ้าไม่ตั้ง ใช้ค่าเดิมที่ ga_stats.py ใช้)
 - นับเฉพาะหน้าที่เป็นการ์ดสาธารณะในพอร์ทัล (ไม่รวมการ์ด data-private) หน้าอื่นรวมเป็น "หน้าอื่นๆ"
 โดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ
@@ -16,8 +17,12 @@ from google.analytics.data_v1beta.types import (RunReportRequest, DateRange, Met
 
 PROP = (os.environ.get('GA_PROPERTY_ID') or '557339187').strip()
 BASE = '/my-html-app/'
-creds = service_account.Credentials.from_service_account_info(json.loads(os.environ['GA_SA_KEY']),
-    scopes=['https://www.googleapis.com/auth/analytics.readonly'])
+SCOPES = ['https://www.googleapis.com/auth/analytics.readonly']
+if os.environ.get('GA_SA_KEY'):   # แบบเดิม: คีย์ JSON ใน GitHub Secret
+    creds = service_account.Credentials.from_service_account_info(json.loads(os.environ['GA_SA_KEY']), scopes=SCOPES)
+else:                             # แบบไม่ใช้คีย์: Workload Identity Federation (google-github-actions/auth)
+    import google.auth
+    creds, _ = google.auth.default(scopes=SCOPES)
 client = BetaAnalyticsDataClient(credentials=creds)
 notes = []
 

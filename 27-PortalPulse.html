@@ -168,7 +168,7 @@ ol.steps code,.muted code{background:#f1e4d8;border-radius:6px;padding:0 5px;fon
     <button data-p="when">🕒 ช่วงเวลา & อุปกรณ์</button>
     <button data-p="quiet">💤 แอปที่ยังไม่มีคนเปิด</button>
     <button data-p="looker">📊 แดชบอร์ด Looker Studio</button>
-    <button data-p="setup">🔑 วิธีตั้งค่าดึงข้อมูล</button>
+    <button data-p="setup">🔑 วิธีเชื่อม GA4 (ไม่ใช้คีย์)</button>
     <button data-p="about">ℹ️ เกี่ยวกับแอป</button>
   </nav>
   <div class="sf" id="sideFt"></div>
@@ -271,32 +271,52 @@ ol.steps code,.muted code{background:#f1e4d8;border-radius:6px;padding:0 5px;fon
 <!-- ===== วิธีตั้งค่า ===== -->
 <section class="page" id="p-setup">
   <div class="card">
-    <h2>🔑 ตั้งบัญชีดึงข้อมูล GA4 ให้แอปนี้ (ทำครั้งเดียว ประมาณ 15 นาที)</h2>
-    <div class="warn"><b>ห้ามวางคีย์หรือไฟล์ JSON ในแชตหรือในหน้าเว็บเด็ดขาดนะคะ</b> ใส่ที่ GitHub Secrets เท่านั้น ส่วนเลข Property ID บอกน้องมายด์ได้ค่ะ</div>
-    <h3>ขั้นที่ 1 · สร้างบัญชีดึงข้อมูลใน Google Cloud</h3>
+    <h2>🔑 เชื่อม GA4 กับ GitHub แบบไม่ใช้คีย์ (ทำครั้งเดียว ประมาณ 10 นาที)</h2>
+    <p class="muted">Google Cloud ของพี่ตั้งกฎห้ามสร้างคีย์ไว้ (ปลอดภัยกว่าเดิม) จึงใช้วิธี <b>Workload Identity Federation</b> แทน คือให้ GitHub ยืนยันตัวกับ Google เองทุกครั้งที่ดึงยอด ไม่มีไฟล์คีย์ให้หลุด และอนุญาตเฉพาะ repo my-html-app เท่านั้น</p>
+    <h3>ขั้นที่ 1 · บัญชี ga-reader (พี่สร้างไว้แล้ว ✓)</h3>
+    <p class="muted">ไม่ต้องสร้างคีย์ ข้ามแท็บ Keys ไปได้เลยค่ะ</p>
+    <h3>ขั้นที่ 2 · ให้ ga-reader อ่าน GA4 ได้</h3>
     <ol class="steps">
-      <li>เปิด <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> สร้างโปรเจกต์ใหม่ เช่น <code>ttm-portal-stats</code> (ไม่ต้องผูกบัตร)</li>
-      <li>ไปที่ <b>APIs &amp; Services → Library</b> ค้นหา <b>Google Analytics Data API</b> กด <b>Enable</b></li>
-      <li>ไปที่ <b>IAM &amp; Admin → Service Accounts → Create service account</b> ตั้งชื่อ <code>ga-reader</code> กด Done (ไม่ต้องให้สิทธิ์ใน Cloud)</li>
-      <li>กดเข้าบัญชีที่สร้าง → แท็บ <b>Keys → Add key → Create new key → JSON</b> ไฟล์ .json จะดาวน์โหลดลงเครื่อง เก็บไว้ในที่ปลอดภัย</li>
-      <li>คัดลอกอีเมลของบัญชีนี้ไว้ (หน้าตาแบบ <code>ga-reader@ttm-portal-stats.iam.gserviceaccount.com</code>)</li>
+      <li>เปิด <a href="https://analytics.google.com/" target="_blank" rel="noopener">analytics.google.com</a> → <b>ผู้ดูแลระบบ (Admin)</b> → <b>การจัดการสิทธิ์เข้าถึงพร็อพเพอร์ตี้</b> → ปุ่ม <b>+ → เพิ่มผู้ใช้</b></li>
+      <li>วางอีเมลของ ga-reader (หน้าตาแบบ <code>ga-reader@รหัสโปรเจกต์.iam.gserviceaccount.com</code> ดูได้ที่แท็บ Details) เลือกบทบาท <b>ผู้ดู (Viewer)</b> ยกเลิกติ๊กแจ้งเตือนทางอีเมล แล้วกดเพิ่ม</li>
+      <li>ที่ <b>Admin → รายละเอียดพร็อพเพอร์ตี้</b> จดเลข <b>รหัสพร็อพเพอร์ตี้ (Property ID)</b> ที่เป็นตัวเลขล้วน</li>
+      <li>(แนะนำ) <b>Admin → คำจำกัดความที่กำหนดเอง → สร้างมิติข้อมูลที่กำหนดเอง</b> ขอบเขต <b>เหตุการณ์</b> 2 ตัว: <code>app_path</code> และ <code>click_source</code> เพื่อให้คอลัมน์ "กดจากพอร์ทัล" มีตัวเลข</li>
     </ol>
-    <h3>ขั้นที่ 2 · ให้บัญชีนี้อ่าน GA4 ได้</h3>
+    <h3>ขั้นที่ 3 · ตั้งสะพานเชื่อม GitHub ↔ Google (วางคำสั่งชุดเดียว)</h3>
     <ol class="steps">
-      <li>เปิด <a href="https://analytics.google.com/" target="_blank" rel="noopener">analytics.google.com</a> → <b>ผู้ดูแลระบบ (Admin)</b> → ในช่อง Property เลือก <b>การจัดการสิทธิ์เข้าถึงพร็อพเพอร์ตี้</b> → ปุ่ม <b>+ → เพิ่มผู้ใช้</b></li>
-      <li>วางอีเมลบัญชีจากขั้นที่ 1 เลือกบทบาท <b>ผู้ดู (Viewer)</b> ยกเลิกติ๊กแจ้งเตือนทางอีเมล แล้วกดเพิ่ม</li>
-      <li>ที่ <b>Admin → รายละเอียดพร็อพเพอร์ตี้</b> ดู <b>รหัสพร็อพเพอร์ตี้ (Property ID)</b> เป็นตัวเลขล้วน (ไม่ใช่ G-DT9E54XRZZ) ในสคริปต์ตอนนี้ใช้เลข <code>557339187</code> อยู่ ถ้าไม่ตรง ให้ใส่เลขจริงในขั้นที่ 3</li>
-      <li>(แนะนำ) ที่ <b>Admin → คำจำกัดความที่กำหนดเอง (Custom definitions) → สร้างมิติข้อมูลที่กำหนดเอง</b> ขอบเขต <b>เหตุการณ์</b> สร้าง 2 ตัว: พารามิเตอร์ <code>app_path</code> และ <code>click_source</code> เพื่อให้คอลัมน์ "กดจากพอร์ทัล" มีตัวเลข (เริ่มนับตั้งแต่วันที่สร้าง)</li>
+      <li>เปิด <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> ตรวจว่ามุมบนเลือกโปรเจกต์ที่มี ga-reader อยู่</li>
+      <li>กดไอคอน <b>&gt;_ (Activate Cloud Shell)</b> มุมขวาบน รอหน้าต่างดำด้านล่างขึ้น (ถ้าถามให้ Authorize ให้กดอนุญาต)</li>
+      <li>กดปุ่ม <b>คัดลอกคำสั่ง</b> ด้านล่าง แล้ววางใน Cloud Shell กด Enter รอราว 1 นาที</li>
     </ol>
-    <h3>ขั้นที่ 3 · ใส่คีย์ใน GitHub</h3>
+    <pre id="wifCmd" style="background:#2b201a;color:#f7e6d4;border-radius:14px;padding:12px 14px;font-size:12.5px;line-height:1.55;overflow-x:auto;white-space:pre">PROJECT_ID=$(gcloud config get-value project)
+PN=$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')
+SA=ga-reader@$PROJECT_ID.iam.gserviceaccount.com
+REPO=jeerapat2010-cpu/my-html-app
+gcloud services enable analyticsdata.googleapis.com iamcredentials.googleapis.com sts.googleapis.com
+gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
+gcloud iam workload-identity-pools providers create-oidc my-html-app --location=global \
+  --workload-identity-pool=github --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
+  --attribute-condition="assertion.repository=='$REPO'"
+gcloud iam service-accounts add-iam-policy-binding $SA --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$PN/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
+echo; echo "GCP_WIF_PROVIDER = projects/$PN/locations/global/workloadIdentityPools/github/providers/my-html-app"
+echo "GCP_SA_EMAIL     = $SA"</pre>
+    <div class="row noprint" style="margin:6px 0 10px"><button class="btn pri sm" id="copyWif">📋 คัดลอกคำสั่ง</button><span class="muted" id="copyMsg"></span></div>
+    <p class="muted">บรรทัดสุดท้ายจะพิมพ์ค่า 2 บรรทัด (GCP_WIF_PROVIDER และ GCP_SA_EMAIL) เก็บไว้ใช้ขั้นต่อไป ค่าเหล่านี้ไม่ใช่ความลับ ส่งให้น้องมายด์ดูได้ ถ้ามีบรรทัดสีแดงขึ้น ถ่ายภาพส่งมาได้เลยค่ะ</p>
+    <h3>ขั้นที่ 4 · ใส่ค่าใน GitHub (ไม่มีความลับ ใส่เป็น Variables)</h3>
     <ol class="steps">
-      <li>เปิด <a href="https://github.com/jeerapat2010-cpu/my-html-app/settings/secrets/actions" target="_blank" rel="noopener">repo my-html-app → Settings → Secrets and variables → Actions</a></li>
-      <li>แท็บ <b>Secrets → New repository secret</b> ชื่อ <code>GA_SA_KEY</code> เปิดไฟล์ .json ด้วย Notepad คัดลอกข้อความทั้งหมดวางลงช่อง Secret แล้วกด Add</li>
-      <li>แท็บ <b>Variables → New repository variable</b> ชื่อ <code>GA_PROPERTY_ID</code> ใส่เลข Property ID จากขั้นที่ 2</li>
-      <li>ไปที่แท็บ <b>Actions → GA per-app visits → Run workflow</b> รอราว 1 นาที ถ้าขึ้นเครื่องหมายถูกสีเขียว รีเฟรชหน้านี้ได้เลย ต่อจากนั้นจะดึงเองทุกวัน 06:20 น.</li>
-      <li>คีย์เดียวกันนี้ทำให้เคาน์เตอร์ผู้เข้าชมใน room.html (stats.json) ทำงานไปด้วยค่ะ</li>
+      <li>เปิด <a href="https://github.com/jeerapat2010-cpu/my-html-app/settings/variables/actions" target="_blank" rel="noopener">repo my-html-app → Settings → Secrets and variables → Actions → แท็บ Variables</a></li>
+      <li>กด <b>New repository variable</b> เพิ่ม 3 ตัว:
+        <ul style="padding-left:18px;margin-top:4px">
+          <li><code>GCP_WIF_PROVIDER</code> = ค่าที่ขึ้นต้นด้วย <code>projects/…/providers/my-html-app</code></li>
+          <li><code>GCP_SA_EMAIL</code> = อีเมล ga-reader</li>
+          <li><code>GA_PROPERTY_ID</code> = เลข Property ID จากขั้นที่ 2</li>
+        </ul>
+      </li>
+      <li>ไปที่แท็บ <b>Actions → GA per-app visits → Run workflow</b> ถ้าขึ้นถูกสีเขียว รีเฟรชหน้านี้ได้เลย จากนั้นจะดึงเองทุกวัน 06:20 น. (เคาน์เตอร์ใน room.html ก็ใช้ค่าชุดเดียวกันนี้)</li>
     </ol>
-    <p class="muted">ถ้ากด Run แล้วขึ้นสีแดง บอกน้องมายด์ได้เลย ส่วนใหญ่มาจากยังไม่ได้เพิ่มบัญชีเป็นผู้ดูใน GA4 หรือ Property ID ไม่ตรงค่ะ</p>
+    <div class="warn">ไม่ต้องใส่ไฟล์คีย์หรือรหัสผ่านใดๆ ที่ไหนเลยค่ะ และไม่ต้องไปแก้กฎความปลอดภัยของ Google Cloud ที่ห้ามสร้างคีย์ ปล่อยไว้แบบนั้นดีแล้ว</div>
   </div>
 </section>
 
@@ -304,7 +324,7 @@ ol.steps code,.muted code{background:#f1e4d8;border-radius:6px;padding:0 5px;fon
 <section class="page" id="p-about">
   <div class="card">
     <h2>ℹ️ เกี่ยวกับ Portal Pulse</h2>
-    <p>แอปนี้อ่านไฟล์ <code>visits.json</code> ที่ GitHub ดึงจาก Google Analytics 4 ให้วันละครั้ง (06:20 น.) ข้อมูลจึงช้ากว่าจริงราว 1 วัน และไม่มีคีย์ใดๆ อยู่ในหน้าเว็บ</p>
+    <p>แอปนี้อ่านไฟล์ <code>visits.json</code> ที่ GitHub ดึงจาก Google Analytics 4 ให้วันละครั้ง (06:20 น.) ข้อมูลจึงช้ากว่าจริงราว 1 วัน และเชื่อม Google แบบไม่ใช้คีย์ ไม่มีความลับใดๆ อยู่ในหน้าเว็บ</p>
     <h3>นับอะไรบ้าง</h3>
     <ul style="padding-left:20px;font-size:14px">
       <li><b>ยอดเปิดดู</b> = จำนวนครั้งที่หน้าแอปถูกเปิด (page view) นับจากแท็ก GA4 ที่อยู่ในแต่ละแอป</li>
@@ -320,7 +340,7 @@ ol.steps code,.muted code{background:#f1e4d8;border-radius:6px;padding:0 5px;fon
 
 <script>
 /* ===== Portal Pulse · ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ ===== */
-var APP_VER='v1.0.1', APP_UPDATED='2 ม.ค. 2570 เวลา 05:35 น.';
+var APP_VER='v1.1', APP_UPDATED='2 ม.ค. 2570 เวลา 13:50 น.';
 /* ลิงก์ฝัง Looker Studio ที่ใช้ถาวร (น้องมายด์ใส่ให้เมื่อพี่ส่งลิงก์มา) */
 var LOOKER_URL='';
 var CREDIT='ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ';
@@ -355,7 +375,7 @@ if(window.Chart){Chart.defaults.font.family='"IBM Plex Sans Thai","Sarabun",sans
 function strip(){var s=$('stateStrip');
   if(MODE==='live'){s.innerHTML='<div class="strip note">📡 ข้อมูลจริงจาก GA4 ถึงวันที่ <b>'+thDate(D.range.end)+'</b> · ดึงเมื่อ '+thDT(D.generated)+(D.notes&&D.notes.length?' · <a href="#" onclick="go(\'setup\');return false">มีบางส่วนยังดึงไม่ได้ ('+D.notes.length+')</a>':'')+'</div>';$('sideData').textContent='ข้อมูลถึง '+thDate(D.range.end);}
   else if(MODE==='demo'){s.innerHTML='<div class="strip demo">🧪 <b>ข้อมูลตัวอย่าง (สุ่ม) ไม่ใช่ยอดจริง</b> ใช้ดูหน้าตาแอประหว่างรอตั้งค่าดึงข้อมูล · <a href="#" onclick="location.reload();return false">กลับโหมดรอข้อมูล</a></div>';$('sideData').textContent='โหมดตัวอย่าง';}
-  else{s.innerHTML='<div class="strip wait">⏳ <b>ยังไม่มีข้อมูลจริงค่ะ</b> รอตั้งบัญชีดึงข้อมูล GA4 ครั้งแรก (ดูเมนู 🔑 วิธีตั้งค่า) เมื่อเสร็จ GitHub จะดึงยอดให้ทุกเช้าเอง<div class="row" style="margin-top:8px"><button class="btn pri sm" id="demoBtn">ดูตัวอย่างหน้าตา (ข้อมูลสมมติ)</button><button class="btn sm" onclick="go(\'setup\')">วิธีตั้งค่า</button><button class="btn sm t-sky" onclick="go(\'looker\')">ไปหน้า Looker Studio</button></div></div>';
+  else{s.innerHTML='<div class="strip wait">⏳ <b>ยังไม่มีข้อมูลจริงค่ะ</b> รอเชื่อม GA4 กับ GitHub ครั้งแรก (ดูเมนู 🔑 วิธีตั้งค่า) เมื่อเสร็จ GitHub จะดึงยอดให้ทุกเช้าเอง<div class="row" style="margin-top:8px"><button class="btn pri sm" id="demoBtn">ดูตัวอย่างหน้าตา (ข้อมูลสมมติ)</button><button class="btn sm" onclick="go(\'setup\')">วิธีตั้งค่า</button><button class="btn sm t-sky" onclick="go(\'looker\')">ไปหน้า Looker Studio</button></div></div>';
     $('sideData').textContent='ยังไม่มีข้อมูลจริง';var b=$('demoBtn');if(b)b.onclick=startDemo;}}
 
 function load(){
@@ -456,7 +476,7 @@ function renderWhen(){var DN=['อา.','จ.','อ.','พ.','พฤ.','ศ.','�
   var dv=D.devices||[];mkChart('cDev',{type:'doughnut',data:{labels:dv.map(function(x){return DEV[x.k]||x.k}),datasets:[{data:dv.map(function(x){return x.users}),backgroundColor:PAL,borderColor:'#fbf6f2',borderWidth:2}]},options:{maintainAspectRatio:false,cutout:'55%',plugins:{legend:{position:'bottom'}}}});
   var ch=(D.channels||[]).slice().sort(function(a,b){return b.sessions-a.sessions});mkChart('cCh',{type:'bar',data:{labels:ch.map(function(x){return CHN[x.k]||x.k}),datasets:[{label:'เซสชัน',data:ch.map(function(x){return x.sessions}),backgroundColor:PAL.slice(1),borderRadius:8}]},options:{indexAxis:'y',maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}}}}});
   $('cities').innerHTML=(D.cities||[]).length?listBars(D.cities,function(x){return x.k},'users'):'<p class="muted">ยังไม่มีข้อมูล</p>';
-  $('clickSrc').innerHTML=(D.clickSources||[]).length?listBars(D.clickSources,function(x){return SRC[x.k]||x.k},'n'):'<p class="muted">ยังไม่มีข้อมูล ต้องสร้างมิติ click_source ใน GA4 ก่อน (ดูเมนู วิธีตั้งค่า ขั้นที่ 2)</p>';}
+  $('clickSrc').innerHTML=(D.clickSources||[]).length?listBars(D.clickSources,function(x){return SRC[x.k]||x.k},'n'):'<p class="muted">ยังไม่มีข้อมูล ต้องสร้างมิติ click_source ใน GA4 ก่อน (ดูเมนู วิธีเชื่อม GA4 ขั้นที่ 2)</p>';}
 function renderQuiet(){var z=D.apps.filter(function(a){return !a.views30});var g={};z.forEach(function(a){(g[a.cat]=g[a.cat]||[]).push(a)});
   $('quiet30').innerHTML=z.length?'<p class="muted" style="margin-bottom:8px">'+z.length+' แอป จากทั้งหมด '+D.apps.length+' แอป</p>'+Object.keys(g).map(function(c){return'<h3>'+esc(catName(c))+' ('+g[c].length+')</h3><div class="qgrid">'+g[c].map(function(a){return'<a href="'+esc(a.file)+'" target="_blank" rel="noopener">'+esc(a.name)+(a.views90?'<br><span class="muted">90 วันมี '+fmt(a.views90)+' ครั้ง</span>':'<br><span class="muted">ยังไม่มีคนเปิดใน 90 วัน</span>')+'</a>'}).join('')+'</div>'}).join(''):'<p>🎉 ทุกแอปมีคนเปิดในช่วง 30 วันนี้ค่ะ</p>';}
 document.querySelectorAll('#rangeSeg button').forEach(function(b){b.onclick=function(){RANGE=+b.dataset.r;document.querySelectorAll('#rangeSeg button').forEach(function(x){x.classList.toggle('on',x===b)});if(D)renderOverview()}});
@@ -471,6 +491,9 @@ function renderLooker(){var local=cleanLooker(store.get('ttmPulseLooker')),url=c
 $('lookSave').onclick=function(){var u=cleanLooker($('lookUrl').value);if(!u){$('lookMsg').textContent='ลิงก์ต้องเป็นของ lookerstudio.google.com และเป็นลิงก์รายงาน (reporting) ค่ะ';return}store.set('ttmPulseLooker',u);$('lookMsg').textContent='แสดงในเครื่องนี้แล้ว ส่งลิงก์นี้ให้น้องมายด์เพื่อใส่ถาวรได้เลยค่ะ';renderLooker()};
 $('lookClear').onclick=function(){store.del('ttmPulseLooker');$('lookMsg').textContent='ล้างแล้ว';renderLooker()};
 
+$('copyWif').onclick=function(){var t=$('wifCmd').textContent,ok=function(){$('copyMsg').textContent='คัดลอกแล้ว ✓ ไปวางใน Cloud Shell ได้เลย'};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,function(){sel()});else sel();
+  function sel(){var r=document.createRange();r.selectNodeContents($('wifCmd'));var g=getSelection();g.removeAllRanges();g.addRange(r);$('copyMsg').textContent='เลือกข้อความไว้แล้ว กด Ctrl+C เพื่อคัดลอก'}};
 var start=(location.hash||'').slice(1);if(start&&$('p-'+start))go(start);
 load();
 </script>
@@ -504,7 +527,7 @@ window.addEventListener('load',fit);window.addEventListener('resize',fit);setTim
 @media print{#ttmAppInfoBtn,#ttmAppInfoBox{display:none!important}}
 </style>
 <button id="ttmAppInfoBtn" type="button" title="เกี่ยวกับแอป" aria-label="เกี่ยวกับแอป" aria-expanded="false" aria-controls="ttmAppInfoBox">ℹ️</button>
-<div id="ttmAppInfoBox" role="dialog" aria-label="เกี่ยวกับแอป"><b>เกี่ยวกับแอป</b><br>จัดทำโดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ<br>เวอร์ชัน v1.0.1 · อัปเดต 2 ม.ค. 2570 เวลา 05:35 น.</div>
+<div id="ttmAppInfoBox" role="dialog" aria-label="เกี่ยวกับแอป"><b>เกี่ยวกับแอป</b><br>จัดทำโดย ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ<br>เวอร์ชัน v1.1 · อัปเดต 2 ม.ค. 2570 เวลา 13:50 น.</div>
 <script>
 (function(){var b=document.getElementById('ttmAppInfoBtn'),x=document.getElementById('ttmAppInfoBox');if(!b||!x)return;
 function place(){try{var p=document.getElementById('ttmPortalBack');if(!p)return;var r=p.getBoundingClientRect();if(!r.width)return;var H=window.innerHeight;b.style.left=(r.right+8)+'px';b.style.bottom=Math.max(6,H-r.bottom+(r.height-b.offsetHeight)/2)+'px';x.style.bottom=(H-r.top+10)+'px';x.style.left=Math.max(12,r.left)+'px';}catch(e){}}

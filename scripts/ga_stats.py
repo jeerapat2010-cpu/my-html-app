@@ -6,8 +6,12 @@ from google.analytics.data_v1beta.types import (RunReportRequest, DateRange, Met
     FilterExpression, Filter)
 
 PROP = (os.environ.get('GA_PROPERTY_ID') or '557339187').strip()
-creds = service_account.Credentials.from_service_account_info(json.loads(os.environ['GA_SA_KEY']),
-    scopes=['https://www.googleapis.com/auth/analytics.readonly'])
+SCOPES = ['https://www.googleapis.com/auth/analytics.readonly']
+if os.environ.get('GA_SA_KEY'):   # แบบเดิม: คีย์ JSON ใน GitHub Secret
+    creds = service_account.Credentials.from_service_account_info(json.loads(os.environ['GA_SA_KEY']), scopes=SCOPES)
+else:                             # แบบไม่ใช้คีย์: Workload Identity Federation (google-github-actions/auth)
+    import google.auth
+    creds, _ = google.auth.default(scopes=SCOPES)
 client = BetaAnalyticsDataClient(credentials=creds)
 rng = [DateRange(start_date='2020-01-01', end_date='today')]
 

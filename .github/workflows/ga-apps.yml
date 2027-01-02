@@ -1,6 +1,7 @@
 # ดึงยอดเข้าใช้รายแอปจาก GA4 วันละครั้ง -> visits.json (ให้หน้า 27-PortalPulse.html อ่าน)
-# ต้องตั้งค่าก่อน: Secret GA_SA_KEY (ไฟล์ JSON ของ service account) และ Variable GA_PROPERTY_ID (เลข Property GA4)
-# ถ้ายังไม่มี GA_SA_KEY งานจะข้ามไปเฉยๆ ไม่ error · ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ
+# เชื่อม Google แบบไม่ใช้คีย์ (Workload Identity Federation): ตั้ง Variables GCP_WIF_PROVIDER, GCP_SA_EMAIL, GA_PROPERTY_ID
+# หรือแบบเดิมด้วย Secret GA_SA_KEY · ถ้ายังไม่ได้ตั้งอะไร งานจะข้ามไปเฉยๆ ไม่ error
+# ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ
 name: GA per-app visits
 
 on:
@@ -10,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write           # ใช้ขอ token จาก GitHub ไปแลกสิทธิ์ Google (ไม่ต้องมีคีย์)
 
 concurrency:
   group: ga-apps
@@ -21,23 +23,31 @@ jobs:
     env:
       GA_SA_KEY: ${{ secrets.GA_SA_KEY }}
       GA_PROPERTY_ID: ${{ vars.GA_PROPERTY_ID }}
+      WIF: ${{ vars.GCP_WIF_PROVIDER }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: No key yet
-        if: ${{ env.GA_SA_KEY == '' }}
-        run: echo "ยังไม่ได้ตั้ง Secret GA_SA_KEY — ข้ามการดึงข้อมูล (หน้า Portal Pulse จะแสดงโหมดรอข้อมูล)"
+      - name: Not set up yet
+        if: ${{ env.GA_SA_KEY == '' && env.WIF == '' }}
+        run: echo "ยังไม่ได้ตั้งการเชื่อม GA4 (GCP_WIF_PROVIDER หรือ GA_SA_KEY) — ข้ามการดึงข้อมูล"
 
-      - if: ${{ env.GA_SA_KEY != '' }}
+      - name: Google auth (keyless)
+        if: ${{ env.GA_SA_KEY == '' && env.WIF != '' }}
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+
+      - if: ${{ env.GA_SA_KEY != '' || env.WIF != '' }}
         uses: actions/setup-python@v5
         with: { python-version: '3.12' }
 
       - name: Fetch GA4 per-app report
-        if: ${{ env.GA_SA_KEY != '' }}
+        if: ${{ env.GA_SA_KEY != '' || env.WIF != '' }}
         run: pip install -q google-analytics-data google-auth && python scripts/ga_apps.py
 
       - name: Commit visits.json
-        if: ${{ env.GA_SA_KEY != '' }}
+        if: ${{ env.GA_SA_KEY != '' || env.WIF != '' }}
         run: |
           git config user.name "ga-apps-bot"
           git config user.email "actions@users.noreply.github.com"
