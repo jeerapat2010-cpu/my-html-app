@@ -301,6 +301,7 @@ html.ppLock #ppGate{display:flex}
 
 <main>
 <div id="stateStrip"></div>
+<div class="row noprint" id="nvBar" style="margin:0 0 12px;gap:8px;flex-wrap:wrap;align-items:center"><span class="muted">👥 ดูเฉพาะ</span><span class="seg" id="nvSeg"><button class="btn sm on" data-v="all">ทุกคน</button><button class="btn sm" data-v="new">🆕 คนใหม่</button><button class="btn sm" data-v="ret">🔁 คนเดิม (กลับมาซ้ำ)</button></span><span class="muted" id="nvHint" style="font-size:12.5px"></span></div>
 
 <!-- ===== ภาพรวม ===== -->
 <section class="page on" id="p-overview">
@@ -499,7 +500,7 @@ echo "GCP_SA_EMAIL     = $SA"</pre>
   b.onclick=function(){try{if(on())localStorage.removeItem('ttmNoTrack');else localStorage.setItem('ttmNoTrack','1')}catch(e){alert('เบราว์เซอร์นี้บันทึกค่าไม่ได้')}draw();};
   draw();
 })();
-var APP_VER='v1.3.2', APP_UPDATED='2 ม.ค. 2570 เวลา 15:20 น.';
+var APP_VER='v1.4', APP_UPDATED='2 ม.ค. 2570 เวลา 15:35 น.';
 /* ลิงก์ฝัง Looker Studio ที่ใช้ถาวร (น้องมายด์ใส่ให้เมื่อพี่ส่งลิงก์มา) */
 var LOOKER_URL='';
 var CREDIT='ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ';
@@ -527,6 +528,21 @@ document.querySelectorAll('#nav button').forEach(function(b){b.onclick=function(
 
 /* ----- ข้อมูล ----- */
 var D=null, MODE='none', RANGE=30, CH={};
+/* ===== แยกคนใหม่ / คนเดิม ===== */
+var D_ALL=null, NVSEG='all';
+function segView(j){if(NVSEG==='all'||!j||!j.nvr)return j;var s=NVSEG,nv=j.nvr,T={};
+  ['d7','d30','d90'].forEach(function(k){var t=(nv.totals[k]||{})[s]||{users:0,sessions:0,views:0,avgSec:null,engRate:null};T[k]=Object.assign({newUsers:s==='new'?t.users:0},t)});
+  var daily=(nv.daily||[]).map(function(r){var x=r[s==='new'?1:2]||[0,0,0];return{d:r[0],users:x[0],sessions:x[1],views:x[2]}});
+  function pick(path,base){var x=((nv.apps||{})[path]||{})[s]||{};return Object.assign({},base,{views7:x.v7||0,views30:x.v30||0,views90:x.v90||0,users7:x.u7||0,users30:x.u30||0,users90:x.u90||0,prev30:x.vp30||0,opens30:null,clicks30:null,spark:null})}
+  var apps=j.apps.map(function(a){return pick(a.path,a)});
+  var cm={},cn={};(j.categories||[]).forEach(function(c){cn[c.id]=c.name});
+  apps.forEach(function(a){var c=cm[a.cat]=cm[a.cat]||{id:a.cat,name:cn[a.cat]||a.cat,views30:0,views90:0,apps:0,active:0};c.views30+=a.views30;c.views90+=a.views90;c.apps++;if(a.views30)c.active++});
+  var geo={};Object.keys(j.geo||{}).forEach(function(k){geo[k]=(j.geo[k]||[]).filter(function(r){return r.nv===s})});
+  return Object.assign({},j,{totals:T,daily:daily,apps:apps,portal:pick('portal',j.portal||{}),categories:Object.keys(cm).map(function(k){return cm[k]}),geo:geo})}
+function nvUI(){var ok=!!(D_ALL&&D_ALL.nvr);document.querySelectorAll('#nvSeg button').forEach(function(b){b.disabled=!ok&&b.dataset.v!=='all';b.style.opacity=b.disabled?.5:1;b.classList.toggle('on',b.dataset.v===NVSEG)});
+  $('nvHint').textContent=!ok?'แยกคนใหม่กับคนเดิมได้หลังรอบดึงข้อมูลถัดไป':(NVSEG==='all'?'':'กำลังดูเฉพาะ'+(NVSEG==='new'?'คนที่เข้ามาครั้งแรก':'คนที่เคยเข้ามาแล้วกลับมาซ้ำ')+' · กราฟอุปกรณ์ ช่องทาง และช่วงเวลา ยังเป็นของทุกคน')}
+document.querySelectorAll('#nvSeg button').forEach(function(b){b.onclick=function(){if(b.disabled||!D_ALL)return;NVSEG=b.dataset.v;var fc=$('fCat').value;D=segView(D_ALL);prep();$('fCat').value=fc;renderAll();nvUI()}});
+
 var CAT_NAMES={};
 function catName(id){return CAT_NAMES[id]||id}
 function mkChart(id,cfg){if(CH[id])CH[id].destroy();if(!window.Chart)return;CH[id]=new Chart($(id),cfg)}
@@ -541,7 +557,7 @@ function strip(){var s=$('stateStrip');
 function load(){
   if(location.protocol==='file:'){MODE='none';strip();emptyAll('เปิดจากไฟล์ในเครื่อง จึงอ่าน visits.json บนเว็บไม่ได้');return}
   fetch('visits.json?_='+Math.floor(Date.now()/6e5),{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.json()})
-  .then(function(j){if(!j||!j.apps||!j.daily)throw 0;D=j;MODE='live';prep();renderAll()})
+  .then(function(j){if(!j||!j.apps||!j.daily)throw 0;D_ALL=j;D=segView(j);MODE='live';prep();renderAll();nvUI()})
   .catch(function(){MODE='none';strip();emptyAll()});
 }
 function emptyAll(msg){var h='<div class="empty"><div class="big">🌱</div><b>ยังไม่มีข้อมูลให้แสดง</b><p class="muted">'+esc(msg||'รอ GitHub ดึงยอดจาก GA4 ครั้งแรก')+'</p></div>';
@@ -562,7 +578,7 @@ function startDemo(){
     return {cats:cats,apps:apps};
   }).catch(function(){return {cats:[{id:'cat-1',name:'ตัวชี้วัด & รายงาน'},{id:'cat-5',name:'กัญชาทางการแพทย์'},{id:'cat-8',name:'บริหารสำนักงาน'}],
     apps:['ReportBuilder70.html','HerbMinMax.html','CannaFlowerID.html','Dashboard3D.html','SolarPulse.html','MeetFocus.html'].map(function(f,i){return{file:f,path:'/my-html-app/'+f,name:f.replace('.html',''),cat:['cat-1','cat-3','cat-5','cat-1','cat-7','cat-8'][i]}})}})
-  .then(function(x){D=makeDemo(x);MODE='demo';prep();renderAll()});
+  .then(function(x){D_ALL=makeDemo(x);D=segView(D_ALL);MODE='demo';prep();renderAll();nvUI()});
 }
 function makeDemo(x){var seed=7;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
   var end=new Date(Date.now()-864e5),days=[];for(var i=89;i>=0;i--){var d=new Date(end-i*864e5);days.push(d.toISOString().slice(0,10))}

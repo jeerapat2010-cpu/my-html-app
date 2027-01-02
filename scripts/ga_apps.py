@@ -159,12 +159,33 @@ heat = [[0] * 24 for _ in range(7)]
 for wd, hr, v in run(['dayOfWeek', 'hour'], ['screenPageViews'], days[-30]):
     heat[int(wd)][int(hr)] += int(v)
 
+# ---------- 2a) แยกคนใหม่ / คนเดิม (newVsReturning) ----------
+NV = {'new': 'new', 'returning': 'ret'}
+nvr = {'totals': {}, 'daily': {d: {'new': [0, 0, 0], 'ret': [0, 0, 0]} for d in days}, 'apps': defaultdict(dict)}
+for n in (7, 30, 90):
+    t = {'new': None, 'ret': None}
+    for g, u, se, v, av, er in try_run(f'nvr totals d{n}', ['newVsReturning'], ['activeUsers', 'sessions', 'screenPageViews', 'averageSessionDuration', 'engagementRate'], days[-n]):
+        if g in NV: t[NV[g]] = {'users': int(u), 'sessions': int(se), 'views': int(v), 'avgSec': round(av, 1), 'engRate': round(er, 4)}
+    nvr['totals'][f'd{n}'] = t
+for d, g, u, se, v in try_run('nvr daily', ['date', 'newVsReturning'], ['activeUsers', 'sessions', 'screenPageViews'], days[0]):
+    d = gdate(d)
+    if d in nvr['daily'] and g in NV: nvr['daily'][d][NV[g]] = [int(u), int(se), int(v)]
+nvr['daily'] = [[d, nvr['daily'][d]['new'], nvr['daily'][d]['ret']] for d in days]
+for lab, start, end in (('7', days[-7], None), ('30', days[-30], None), ('90', days[0], None), ('p30', days[-60], days[-31])):
+    for p, g, v, u in try_run(f'nvr apps {lab}', ['pagePath', 'newVsReturning'], ['screenPageViews', 'activeUsers'], start, end):
+        k = key_of(p)
+        if not k or g not in NV: continue
+        a = nvr['apps'][k].setdefault(NV[g], {})
+        a['v' + lab] = a.get('v' + lab, 0) + int(v)
+        if lab != 'p30': a['u' + lab] = a.get('u' + lab, 0) + int(u)
+nvr['apps'] = dict(nvr['apps'])
+
 # ---------- 2b) พื้นที่ที่เข้ามาดู (ประเทศ / จังหวัด / เมือง) + พิกัดจาก OpenStreetMap (เก็บแคชใน geo_cache.json) ----------
 geo = {}
 for n in (7, 30, 90):
-    rows_g = try_run(f'geo d{n}', ['country', 'region', 'city'], ['activeUsers', 'sessions', 'screenPageViews'], days[-n])
-    geo[f'd{n}'] = [{'country': c, 'region': r, 'city': ct, 'users': int(u), 'sessions': int(se), 'views': int(v)}
-                    for c, r, ct, u, se, v in rows_g]
+    rows_g = try_run(f'geo d{n}', ['country', 'region', 'city', 'newVsReturning'], ['activeUsers', 'sessions', 'screenPageViews'], days[-n])
+    geo[f'd{n}'] = [{'country': c, 'region': r, 'city': ct, 'nv': NV.get(g, ''), 'users': int(u), 'sessions': int(se), 'views': int(v)}
+                    for c, r, ct, g, u, se, v in rows_g]
 
 def geocode_all():
     import time, urllib.request
@@ -223,7 +244,7 @@ out = {
     'other': other,
     'categories': [dict(id=c, name=cats.get(c, c), **v) for c, v in sorted(catsum.items(), key=lambda x: -x[1]['views30'])],
     'devices': devices, 'channels': channels, 'cities': cities, 'heat': heat,
-    'geo': geo, 'places': places,
+    'geo': geo, 'places': places, 'nvr': nvr,
     'clickSources': [{'k': k, 'n': v} for k, v in sorted(click_src.items(), key=lambda x: -x[1])],
     'notes': notes,
 }
