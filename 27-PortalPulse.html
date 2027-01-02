@@ -327,6 +327,8 @@ html.ppLock #ppGate{display:flex}
     <div class="row noprint" style="margin-bottom:10px">
       <input type="search" id="q" placeholder="ค้นหาชื่อแอป…">
       <select id="fCat"><option value="">ทุกหมวด</option></select>
+      <select id="fSort" aria-label="เรียงตาม"><option value="views30">เรียงตาม ยอดเปิดดู 30 วัน</option><option value="views7">ยอดเปิดดู 7 วัน</option><option value="views90">ยอดเปิดดู 90 วัน</option><option value="users30">ผู้ใช้ 30 วัน</option><option value="chg">โตขึ้นมากสุด</option><option value="clicks30">กดจากพอร์ทัล</option><option value="name">ชื่อแอป ก-ฮ</option><option value="cat">หมวด</option></select>
+      <button class="btn sm" id="fDir" type="button" title="สลับมากไปน้อย / น้อยไปมาก">⬇️ มากไปน้อย</button>
       <span class="muted" id="appCount"></span>
     </div>
     <div class="tbl"><table id="tApps"><thead><tr>
@@ -334,7 +336,7 @@ html.ppLock #ppGate{display:flex}
       <th data-s="views7" class="n">7 วัน</th><th data-s="views30" class="n">30 วัน</th><th data-s="views90" class="n hide-m">90 วัน</th>
       <th data-s="users30" class="n hide-m">ผู้ใช้ 30 วัน</th><th data-s="chg" class="n">เปลี่ยน</th><th class="hide-m">แนวโน้ม 30 วัน</th><th data-s="clicks30" class="n hide-m">กดจากพอร์ทัล</th>
     </tr></thead><tbody></tbody></table></div>
-    <p class="muted" style="margin-top:8px">ตัวเลขคือ "ยอดเปิดดูหน้า" (page view) ของแต่ละแอป · "เปลี่ยน" เทียบ 30 วันล่าสุดกับ 30 วันก่อนหน้า · กดหัวตารางเพื่อเรียง</p>
+    <p class="muted" style="margin-top:8px">ตัวเลขคือ "ยอดเปิดดูหน้า" (page view) ของแต่ละแอป · "เปลี่ยน" เทียบ 30 วันล่าสุดกับ 30 วันก่อนหน้า · กดหัวตารางหรือเลือกช่อง "เรียงตาม" เพื่อจัดอันดับใหม่ · ลำดับ # เปลี่ยนตามการเรียง</p>
   </div>
 </section>
 
@@ -363,6 +365,7 @@ html.ppLock #ppGate{display:flex}
   <div class="geoTools noprint">
     <span class="muted">ช่วงเวลา</span><span class="seg" id="geoRange"><button class="btn sm" data-r="7">7 วัน</button><button class="btn sm on" data-r="30">30 วัน</button><button class="btn sm" data-r="90">90 วัน</button></span>
     <span class="muted">วัดจาก</span><span class="seg" id="geoMet"><button class="btn sm on" data-m="users">ผู้ใช้</button><button class="btn sm" data-m="sessions">เซสชัน</button><button class="btn sm" data-m="views">ยอดเปิดดู</button></span>
+    <span class="muted">เรียงตาม</span><select id="geoSort"><option value="m">ตัวที่เลือกวัด</option><option value="users">ผู้ใช้</option><option value="sessions">เซสชัน</option><option value="views">ยอดเปิดดู</option><option value="name">ชื่อ ก-ฮ</option><option value="reg">ภาค</option></select><button class="btn sm" id="geoDir" type="button">⬇️ มากไปน้อย</button>
     <span class="muted">ระดับ</span><span class="seg" id="geoLvl"><button class="btn sm on" data-l="prov">จังหวัด</button><button class="btn sm" data-l="city">เมือง/อำเภอ</button></span>
     <span class="seg"><button class="btn sm" id="geoTH">🇹🇭 ทั้งประเทศ</button><button class="btn sm" id="geoSP">📍 สมุทรปราการ</button><button class="btn sm" id="geoWorld">🌏 ทั้งโลก</button></span>
   </div>
@@ -500,7 +503,7 @@ echo "GCP_SA_EMAIL     = $SA"</pre>
   b.onclick=function(){try{if(on())localStorage.removeItem('ttmNoTrack');else localStorage.setItem('ttmNoTrack','1')}catch(e){alert('เบราว์เซอร์นี้บันทึกค่าไม่ได้')}draw();};
   draw();
 })();
-var APP_VER='v1.4', APP_UPDATED='2 ม.ค. 2570 เวลา 15:35 น.';
+var APP_VER='v1.5', APP_UPDATED='2 ม.ค. 2570 เวลา 15:45 น.';
 /* ลิงก์ฝัง Looker Studio ที่ใช้ถาวร (น้องมายด์ใส่ให้เมื่อพี่ส่งลิงก์มา) */
 var LOOKER_URL='';
 var CREDIT='ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ';
@@ -631,12 +634,14 @@ function renderApps(){
   var q=($('q').value||'').trim().toLowerCase(),fc=$('fCat').value,hasClick=!(D.notes||[]).some(function(n){return n.indexOf('app_click')===0});
   var base=D.apps.slice().sort(function(a,b){return b.views30-a.views30||b.views90-a.views90});base.forEach(function(a,i){a.rank=i+1});
   var rows=base.filter(function(a){return(!fc||a.cat===fc)&&(!q||(a.name+' '+a.file).toLowerCase().indexOf(q)>-1)});
-  var k=SORT.k;rows.sort(function(a,b){var x=k==='cat'?catName(a.cat):a[k],y=k==='cat'?catName(b.cat):b[k];if(typeof x==='string')return SORT.d*x.localeCompare(y,'th');return SORT.d*((x||0)-(y||0))});
+  var k=SORT.k==='rank'?'views30':SORT.k;rows.sort(function(a,b){var x=k==='cat'?catName(a.cat):a[k],y=k==='cat'?catName(b.cat):b[k];if(typeof x==='string')return SORT.d*x.localeCompare(y,'th');return SORT.d*((x||0)-(y||0))});
+  rows.forEach(function(a,i){a.rank=i+1});
+  $('fSort').value=SORT.k;$('fDir').textContent=(SORT.d<0?'⬇️ มากไปน้อย':'⬆️ น้อยไปมาก');
   $('appCount').textContent=rows.length+' แอป';
   $('tApps').querySelector('tbody').innerHTML=rows.map(function(a){var c=a.prev30||a.views30?'<span class="'+(a.chg>0?'up':a.chg<0?'down':'')+'">'+(a.chg>0?'▲ ':a.chg<0?'▼ ':'')+pct(a.chg)+'</span>':'<span class="muted">—</span>';
     return'<tr><td class="n">'+a.rank+'</td><td><a href="'+esc(a.file)+'" target="_blank" rel="noopener">'+esc(a.name)+'</a></td><td class="hide-m"><span class="chip">'+esc(catName(a.cat))+'</span></td><td class="n">'+fmt(a.views7)+'</td><td class="n"><b>'+fmt(a.views30)+'</b></td><td class="n hide-m">'+fmt(a.views90)+'</td><td class="n hide-m">'+fmt(a.users30)+'</td><td class="n">'+c+'</td><td class="hide-m">'+spark(a.spark)+'</td><td class="n hide-m">'+(hasClick?fmt(a.clicks30):'<span class="muted" title="ต้องสร้างมิติ app_path ใน GA4">—</span>')+'</td></tr>'}).join('')||'<tr><td colspan="10" class="muted">ไม่พบแอปที่ค้นหา</td></tr>';
 }
-$('q').oninput=function(){if(D)renderApps()};$('fCat').onchange=function(){if(D)renderApps()};
+$('q').oninput=function(){if(D)renderApps()};$('fSort').onchange=function(){var k=this.value;SORT={k:k,d:(k==='name'||k==='cat')?1:-1};if(D)renderApps()};$('fDir').onclick=function(){SORT.d=-SORT.d;if(D)renderApps()};$('fCat').onchange=function(){if(D)renderApps()};
 document.querySelectorAll('#tApps th[data-s]').forEach(function(th){th.onclick=function(){var k=th.dataset.s;SORT={k:k,d:SORT.k===k?-SORT.d:(k==='name'||k==='cat'||k==='rank'?1:-1)};if(D)renderApps()}});
 function renderCats(){var cs=(D.categories||[]).slice().sort(function(a,b){return b.views30-a.views30});
   mkChart('cCatBar',{type:'bar',data:{labels:cs.map(function(c){return c.name}),datasets:[{label:'ยอดเปิดดู 30 วัน',data:cs.map(function(c){return c.views30}),backgroundColor:cs.map(function(c,i){return PAL[i%PAL.length]}),borderRadius:8}]},options:{indexAxis:'y',maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}}}}});
@@ -687,7 +692,7 @@ function gKey(s){return String(s||'').toLowerCase().replace(/changwat|province|�
 var PROV_IX={};PROV.forEach(function(p){p[0].split('|').forEach(function(n){PROV_IX[gKey(n)]={th:p[1],reg:p[2],hr:p[3]}})});
 function provInfo(country,region){if(country!=='Thailand'){return{th:(region&&region!=='(not set)'?region:'ไม่ทราบพื้นที่'),reg:(country&&country!=='(not set)')?'ต่างประเทศ':'ไม่ทราบ',hr:null}}
   var x=PROV_IX[gKey(region)];return x||{th:(region&&region!=='(not set)'?region:'ไม่ทราบจังหวัด'),reg:'ไม่ทราบ',hr:null}}
-var GEO_A=null,GEO={r:30,m:'users',l:'prov'},GMAP=null,GMAP_READY=false,GLAB=[],GPOP=null;
+var GEO_A=null,GEO={r:30,m:'users',l:'prov',s:'m',d:1},GMAP=null,GMAP_READY=false,GLAB=[],GPOP=null;
 function geoRows(){var g=(D&&D.geo)||{};return g['d'+GEO.r]||[]}
 function geoAgg(){var rows=geoRows(),P=D.places||{},prov={},city={},ctry={},reg={},hr={},tot={users:0,sessions:0,views:0};
   function add(o,r){o.users+=r.users;o.sessions+=r.sessions;o.views+=r.views}
@@ -697,14 +702,16 @@ function geoAgg(){var rows=geoRows(),P=D.places||{},prov={},city={},ctry={},reg=
     var ik=c+'|'+r.region+'|'+r.city;(city[ik]=city[ik]||{name:(r.city&&r.city!=='(not set)')?r.city:'(ไม่ทราบเมือง)',prov:info.th,country:c,reg:info.reg,users:0,sessions:0,views:0,ll:P[ik]||P[c+'|'+r.region+'|']||null});add(city[ik],r);
     (reg[info.reg]=reg[info.reg]||{name:info.reg,users:0,sessions:0,views:0});add(reg[info.reg],r);
     if(info.hr){var hk='เขตสุขภาพที่ '+info.hr;(hr[hk]=hr[hk]||{name:hk,n:info.hr,users:0,sessions:0,views:0});add(hr[hk],r)}});
-  function arr(o){return Object.keys(o).map(function(k){return o[k]}).sort(function(a,b){return b[GEO.m]-a[GEO.m]})}
-  return{prov:arr(prov),city:arr(city),ctry:arr(ctry),reg:arr(reg),hr:arr(hr).sort(function(a,b){return a.n-b.n}),tot:tot}}
+  function arr(o){return geoSort(Object.keys(o).map(function(k){return o[k]}))}
+  return{prov:arr(prov),city:arr(city),ctry:arr(ctry),reg:arr(reg),hr:(GEO.s==='name'?arr(hr).sort(function(a,b){return GEO.d*(a.n-b.n)}):arr(hr)),tot:tot}}
 var MET_T={users:'ผู้ใช้',sessions:'เซสชัน',views:'ยอดเปิดดู'};
+function geoSort(a){var k=GEO.s==='m'?GEO.m:GEO.s,d=GEO.d;var RO={};REG_ORDER.forEach(function(r,i){RO[r]=i});
+  return a.sort(function(x,y){if(k==='name')return -d*String(x.name).localeCompare(String(y.name),'th');if(k==='reg')return -d*((RO[x.reg]||0)-(RO[y.reg]||0))||(y[GEO.m]-x[GEO.m]);return d*((y[k]||0)-(x[k]||0))})}
 function geoTable(id,rows,cols){var m=GEO.m,mx=Math.max.apply(null,rows.map(function(x){return x[m]}).concat([1]));
-  var h='<thead><tr><th>#</th>'+cols.map(function(c){return'<th>'+c[0]+'</th>'}).join('')+'<th>ผู้ใช้</th><th>เซสชัน</th><th>เปิดดู</th><th style="min-width:90px"></th></tr></thead><tbody>';
+  var h='<thead><tr><th>#</th>'+cols.map(function(c){return'<th>'+c[0]+'</th>'}).join('')+'<th data-gs="users" style="cursor:pointer">ผู้ใช้ ⇅</th><th data-gs="sessions" style="cursor:pointer">เซสชัน ⇅</th><th data-gs="views" style="cursor:pointer">เปิดดู ⇅</th><th style="min-width:90px"></th></tr></thead><tbody>';
   if(!rows.length)h+='<tr><td colspan="9" class="muted">ยังไม่มีข้อมูล</td></tr>';
   rows.forEach(function(r,i){h+='<tr><td>'+(i+1)+'</td>'+cols.map(function(c){return'<td>'+c[1](r)+'</td>'}).join('')+'<td>'+fmt(r.users)+'</td><td>'+fmt(r.sessions)+'</td><td>'+fmt(r.views)+'</td><td><div class="bar"><i style="width:'+(r[m]/mx*100).toFixed(1)+'%;background:'+(REG_C[r.reg]||'#a5603a')+'"></i></div></td></tr>'});
-  $(id).innerHTML=h+'</tbody>'}
+  $(id).innerHTML=h+'</tbody>';$(id).querySelectorAll('th[data-gs]').forEach(function(th){th.onclick=function(){var k=th.dataset.gs;if(GEO.s===k)GEO.d=-GEO.d;else{GEO.s=k;GEO.d=1}$('geoSort').value=k;$('geoDir').textContent=GEO.d>0?'⬇️ มากไปน้อย':'⬆️ น้อยไปมาก';renderGeo()}})}
 function regDot(r){return'<i style="display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;background:'+(REG_C[r]||'#ccc')+'"></i>'+esc(r||'')}
 function renderGeo(){if(!D)return;var A=geoAgg(),m=GEO.m,rows=geoRows();
   var th=A.prov.filter(function(p){return p.country==='Thailand'}),sp=th.filter(function(p){return p.name==='สมุทรปราการ'})[0];
@@ -747,7 +754,7 @@ function geoFill(A){var m=GEO.m,list=(GEO.l==='prov'?A.prov:A.city).filter(funct
   GLAB.forEach(function(mk){mk.remove()});GLAB=[];
   list.slice(0,8).forEach(function(x){var el=document.createElement('div');el.className='mlLab';el.textContent=x.name+' · '+fmt(x[m]);GLAB.push(new maplibregl.Marker({element:el,anchor:'bottom',offset:[0,-6]}).setLngLat([x.ll[1],x.ll[0]]).addTo(GMAP))})}
 function segBind(id,key,attr,num){document.querySelectorAll('#'+id+' button').forEach(function(b){b.onclick=function(){GEO[key]=num?+b.dataset[attr]:b.dataset[attr];document.querySelectorAll('#'+id+' button').forEach(function(x){x.classList.toggle('on',x===b)});renderGeo()}})}
-segBind('geoRange','r','r',true);segBind('geoMet','m','m');segBind('geoLvl','l','l');
+segBind('geoRange','r','r',true);$('geoSort').onchange=function(){GEO.s=this.value;GEO.d=1;$('geoDir').textContent=(GEO.s==='name'||GEO.s==='reg')?'⬇️ ก-ฮ / ตามลำดับ':'⬇️ มากไปน้อย';renderGeo()};$('geoDir').onclick=function(){GEO.d=-GEO.d;var az=GEO.s==='name'||GEO.s==='reg';this.textContent=GEO.d>0?(az?'⬇️ ก-ฮ / ตามลำดับ':'⬇️ มากไปน้อย'):(az?'⬆️ ฮ-ก / ย้อนลำดับ':'⬆️ น้อยไปมาก');renderGeo()};segBind('geoMet','m','m');segBind('geoLvl','l','l');
 var start=(location.hash||'').slice(1);if(start&&$('p-'+start))go(start);
 load();
 </script>
