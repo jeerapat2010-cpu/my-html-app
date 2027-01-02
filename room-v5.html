@@ -823,7 +823,7 @@ function floorPal(no){ return {c:'#b07a52', dark:'#6e4a2e'}; }   // v5: ธี�
 let ROOF=false;   // ชั้นดาดฟ้า (สวนสนุกกลางแจ้ง)
 const CARNIVAL=['#ef7b6b','#52b8a6','#f2b84b','#7aa7e6','#c08ad8','#f28cb0','#8cc36a','#f39a5a'];
 function gameEmoji(a){ const s=a.title+' '+a.gaName;
-  return [[/ดาว|ดารา/,'🔭'],[/ฤๅษี|ดัดตน/,'🧘'],[/สปา/,'💆'],[/ยาน|ยิง|shooter/i,'🚀'],[/นวด/,'👐'],[/อัญชัน/,'🌸'],[/กระเบน/,'🐟'],[/Alien/i,'👽'],[/เซียมซี/,'🎋'],[/Lottery|หวย/i,'🎰'],[/ไพ่|ทาโร่/,'🃏'],[/พยากรณ์|ดวง/,'🔮'],[/สัตว์/,'🐾'],[/โหงวเฮ้ง/,'👤'],[/Stamp/i,'🎟️'],[/ศาล|คดี/,'⚖️'],[/สมุนไพร/,'🌿']].find(([re])=>re.test(s))?.[1]||'🎮'; }
+  return [[/ศาล|คดี/,'⚖️'],[/ดาว|ดารา/,'🔭'],[/ฤๅษี|ดัดตน/,'🧘'],[/สปา/,'💆'],[/ยาน|ยิง|shooter/i,'🚀'],[/นวด/,'👐'],[/อัญชัน/,'🌸'],[/กระเบน/,'🐟'],[/Alien/i,'👽'],[/เซียมซี/,'🎋'],[/Lottery|หวย/i,'🎰'],[/ไพ่|ทาโร่/,'🃏'],[/พยากรณ์|ดวง/,'🔮'],[/สัตว์/,'🐾'],[/โหงวเฮ้ง/,'👤'],[/Stamp/i,'🎟️'],[/ศาล|คดี/,'⚖️'],[/สมุนไพร/,'🌿']].find(([re])=>re.test(s))?.[1]||'🎮'; }
 
 /* ================= เสียงลิ้นชัก (สังเคราะห์ ไม่ต้องโหลดไฟล์) ================= */
 let actx=null, master=null, ambBus=null, soundOn=true;
@@ -935,7 +935,14 @@ function slideSound(open=true){ open?sfx.drawerOpen():sfx.drawerClose(); }
 
 /* ================= Renderer / Scene ================= */
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
+let renderer;
+try{ renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'}); }
+catch(err){ noGL(); throw err; }
+function noGL(){   // เบราว์เซอร์ที่ปิด WebGL: บอกตรง ๆ แล้วพาไปหน้าแบบปกติ
+  const b=document.getElementById('enterBtn'), m=document.getElementById('gateMsg');
+  if(b){ b.innerHTML='เครื่องนี้แสดงภาพ 3 มิติไม่ได้'; b.disabled=true; }
+  if(m) m.innerHTML='เบราว์เซอร์นี้ปิดการแสดงผล 3 มิติ (WebGL) อยู่ค่ะ ลองเปิดด้วย Chrome หรือ Safari รุ่นใหม่ หรือ <a href="index.html" style="color:#8a5a3c;font-weight:600">เข้าหน้าพอร์ทัลแบบปกติ</a>';
+}
 const PR = ()=> Q==='low' ? Math.min(devicePixelRatio,1.25) : Q==='mid' ? Math.min(devicePixelRatio,(isSmall||isTouch)?1.75:1.5) : Math.min(Math.max(devicePixelRatio,1.25),2);
 renderer.setPixelRatio(PR());
 renderer.setSize(innerWidth, innerHeight);
@@ -956,7 +963,7 @@ function setupComposer(){
     const rt=new THREE.WebGLRenderTarget(innerWidth,innerHeight,{type:THREE.HalfFloatType,samples:renderer.capabilities.isWebGL2?4:0});
     composer=new EffectComposer(renderer,rt);
     composer.addPass(new RenderPass(scene,camera));
-    bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth/2,innerHeight/2),.42,.55,.86); composer.addPass(bloom);
+    bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth/2,innerHeight/2),.34,.5,1.0); composer.addPass(bloom);
     composer.addPass(new OutputPass());
     composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth,innerHeight);
   }catch(e){ console.warn('composer',e); composer=null; HIQ=false; }
@@ -2400,7 +2407,7 @@ function paintRibbon(ups){
 }
 /* --------- สวนสมุนไพรกลางโถง: กระบะไม้สักโค้งระหว่างทางเดินไปแต่ละตู้ + ร่องน้ำรอบพรม --------- */
 function buildHerbGarden(){
-  const r0=2.38, r1=2.98, H=.44, L=STEP*.62, r=rng(31);
+  const r0=2.3, r1=2.78, H=.3, L=STEP*.5, r=rng(31);
   const soilM=new THREE.MeshStandardMaterial({color:'#4b3221',roughness:1}), capM=M.birch||M.teak, capSideM=new THREE.MeshStandardMaterial({map:walnutTex,roughness:.55,side:THREE.DoubleSide});
   const lists={blade:[],leaf:[],pea:[],mari:[],stem:[]};
   const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), v=new THREE.Vector3(), sc=new THREE.Vector3();
@@ -2415,15 +2422,15 @@ function buildHerbGarden(){
     const soil=new THREE.Mesh(new THREE.RingGeometry(r0+.05,r1-.05,24,1,ts-Math.PI/2,L),soilM); soil.rotation.x=-Math.PI/2; soil.position.y=H+.012; G.add(soil);
     // ต้นไม้: ตะไคร้ ขมิ้น อัญชัน ดาวเรือง
     const at=(f,rad)=>{ const a=ts+L*f; return [Math.sin(a)*rad,Math.cos(a)*rad]; };
-    for(const f of [.18,.5,.82]){ const [cx,cz]=at(f,(r0+r1)/2+(r()-.5)*.12);
-      for(let k=0;k<(LITE?8:14);k++){ const a=r()*7, d=r()*.08; put(lists.blade,cx+Math.cos(a)*d,H,cz+Math.sin(a)*d,(r()-.5)*.55,r()*7,(r()-.5)*.55,.85+r()*.5,.7+r()*.6); } }
+    for(const f of [.2,.8]){ const [cx,cz]=at(f,(r0+r1)/2+(r()-.5)*.1);
+      for(let k=0;k<(LITE?6:10);k++){ const a=r()*7, d=r()*.07; put(lists.blade,cx+Math.cos(a)*d,H,cz+Math.sin(a)*d,(r()-.5)*.55,r()*7,(r()-.5)*.55,.85+r()*.5,.7+r()*.6); } }
     for(const f of [.34,.66]){ const [cx,cz]=at(f,(r0+r1)/2);
-      for(let k=0;k<6;k++){ const a=k/6*7+r(); put(lists.leaf,cx,H,cz,-.35-r()*.3,a,0,.8+r()*.4,.9+r()*.5,1); } }
-    for(let k=0;k<(LITE?5:9);k++){ const [cx,cz]=at(.08+r()*.84,r0+.1+r()*.45); const y=H+.15+r()*.3; put(lists.pea,cx,y,cz,0,0,0,1); put(lists.stem,cx,H,cz,0,0,0,1,(y-H)/.3,1); }
+      for(let k=0;k<6;k++){ const a=k/6*7+r(); put(lists.leaf,cx,H,cz,-.45-r()*.3,a,0,.7+r()*.3,.6+r()*.35,1); } }
+    for(let k=0;k<(LITE?5:9);k++){ const [cx,cz]=at(.08+r()*.84,r0+.1+r()*.45); const y=H+.1+r()*.18; put(lists.pea,cx,y,cz,0,0,0,1); put(lists.stem,cx,H,cz,0,0,0,1,(y-H)/.3,1); }
     for(let k=0;k<(LITE?3:6);k++){ const [cx,cz]=at(.1+r()*.8,r1-.12); put(lists.mari,cx,H+.13+r()*.1,cz,0,0,0,1); }
   }
   const mkI=(geo,mat,arr,sh)=>{ if(!arr.length) return; const im=new THREE.InstancedMesh(geo,mat,arr.length); arr.forEach((m,k)=>im.setMatrixAt(k,m)); im.castShadow=sh&&!LITE; im.receiveShadow=true; scene.add(im); gardenInst.push(im); };
-  const bladeG=new THREE.ConeGeometry(.013,.7,3); bladeG.translate(0,.35,0);
+  const bladeG=new THREE.ConeGeometry(.012,.46,3); bladeG.translate(0,.23,0);
   const leafG=new THREE.PlaneGeometry(.13,.36,1,3); leafG.translate(0,.18,0); { const p=leafG.attributes.position; for(let k=0;k<p.count;k++){ const y=p.getY(k); p.setX(k,p.getX(k)*Math.sin(Math.PI*Math.min(1,y/.36+.05))); p.setZ(k,y*y*.6); } leafG.computeVertexNormals(); }
   mkI(bladeG,new THREE.MeshStandardMaterial({color:'#86b04c',roughness:.6}),lists.blade,true);
   mkI(leafG,new THREE.MeshStandardMaterial({color:'#3f8a43',roughness:.5,side:THREE.DoubleSide}),lists.leaf,true);
@@ -2535,6 +2542,9 @@ function buildRooftop(){
   sun.castShadow=renderer.shadowMap.enabled; sun.shadow.mapSize.set(HIQ?2048:1024,HIQ?2048:1024);
   Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:1,far:40}); sun.shadow.bias=-.0008; scene.add(sun);
   buildCarousel(); buildFerrisWheel(); buildFestoonLights(); buildBalloons();
+  // ลิฟต์แก้วขึ้นมาถึงดาดฟ้า + ป้ายผังอาคาร
+  ELEV_SLOT=N-1; DIR_SLOT=N-2; const faceW=2*ROOM_R*Math.sin(Math.PI/(N*2));
+  for(const i of [ELEV_SLOT,DIR_SLOT]){ const yaw=-(i+.5)*STEP, apo=ROOM_R*Math.cos(Math.PI/(N*2))-.02, dir=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)); if(i===ELEV_SLOT) buildLift(dir,apo,yaw,faceW); else buildDirectory(dir,apo,yaw,faceW); }
 }
 function buildCarousel(){   // ม้าหมุนกลางลาน
   const G=new THREE.Group(); scene.add(G); const sp=new THREE.Group(); G.add(sp);
@@ -2590,20 +2600,20 @@ function buildFestoonLights(){   // ไฟระย้าเหนือลา�
   const pts=[]; const cables=[];
   const cat=(a,b,sag,n)=>{ const out=[]; for(let k=0;k<=n;k++){ const t=k/n; const p=a.clone().lerp(b,t); p.y-=Math.sin(Math.PI*t)*sag; out.push(p); } cables.push(out); return out; };
   for(let i=0;i<N;i++){ if(i>=rooms.length && i!==N-1) continue; const yaw=-i*STEP, d=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
-    const top=d.clone().multiplyScalar(CAB_R+.2); top.y=3.05; const c0=new THREE.Vector3(0,5.0,0);
+    const top=d.clone().multiplyScalar(CAB_R+.1); top.y=2.85; const c0=new THREE.Vector3(0,5.0,0);
     cat(c0.clone().addScaledVector(d,.3),top,.55,LITE?8:14).forEach((p,k)=>{ if(k>1&&k<(LITE?8:14)) pts.push(p); });
-    const yaw2=-(i+1)*STEP, d2=new THREE.Vector3(-Math.sin(yaw2),0,-Math.cos(yaw2)); if(i+1<rooms.length){ const t2=d2.clone().multiplyScalar(CAB_R+.2); t2.y=3.05; cat(top,t2,.3,LITE?5:8).forEach((p,k)=>{ if(k>0) pts.push(p); }); } }
+    const yaw2=-(i+1)*STEP, d2=new THREE.Vector3(-Math.sin(yaw2),0,-Math.cos(yaw2)); if(i+1<rooms.length){ const t2=d2.clone().multiplyScalar(CAB_R+.1); t2.y=2.85; cat(top,t2,.3,LITE?5:8).forEach((p,k)=>{ if(k>0) pts.push(p); }); } }
   const lineM=new THREE.LineBasicMaterial({color:'#5a4634'});
-  cables.forEach(c=>{ const g=new THREE.BufferGeometry().setFromPoints(c); scene.add(new THREE.Line(g,lineM)); });
+  cables.forEach(c=>{ const g=new THREE.BufferGeometry().setFromPoints(c); const ln=new THREE.Line(g,lineM); scene.add(ln); isoHide.push(ln); });
   const bm=new THREE.MeshBasicMaterial({color:'#ffffff',toneMapped:false});
   const im=new THREE.InstancedMesh(new THREE.SphereGeometry(.045,8,6),bm,pts.length), m=new THREE.Matrix4(), col=new THREE.Color();
   const pal=['#ffd27a','#ff9a7a','#9be7d6','#ffc1e0','#b8d4ff','#fff3c8'];
   pts.forEach((p,k)=>{ m.makeTranslation(p.x,p.y-.05,p.z); im.setMatrixAt(k,m); im.setColorAt(k,col.set(pal[k%pal.length])); });
-  scene.add(im); roofBits.bulbs=im; roofBits.bulbBase=pal.map(c=>new THREE.Color(c)); roofBits.lights.push(bm);
+  scene.add(im); isoHide.push(im); roofBits.bulbs=im; roofBits.bulbBase=pal.map(c=>new THREE.Color(c)); roofBits.lights.push(bm);
   // ธงราวระหว่างยอดซุ้ม
   const fl=[]; cables.forEach((c,ci)=>{ if(ci%2===1) c.forEach((p,k)=>{ if(k%2===0&&k>0&&k<c.length-1) fl.push(p); }); });
   const fg=new THREE.ConeGeometry(.08,.2,3); fg.rotateX(Math.PI); const fm=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.7});
-  const fi=new THREE.InstancedMesh(fg,fm,fl.length); fl.forEach((p,k)=>{ m.makeTranslation(p.x,p.y-.16,p.z); fi.setMatrixAt(k,m); fi.setColorAt(k,col.set(CARNIVAL[k%8])); }); scene.add(fi);
+  const fi=new THREE.InstancedMesh(fg,fm,fl.length); fl.forEach((p,k)=>{ m.makeTranslation(p.x,p.y-.16,p.z); fi.setMatrixAt(k,m); fi.setColorAt(k,col.set(CARNIVAL[k%8])); }); scene.add(fi); isoHide.push(fi);
 }
 function buildBalloons(){   // ลูกโป่งลอยเหนือซุ้ม + บอลลูนไกล ๆ
   const bg=new THREE.SphereGeometry(.2,16,12); bg.scale(1,1.2,1);
@@ -2637,8 +2647,8 @@ function buildBooth(cat,i){
   const sm=(c,r=.5,mt=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:mt});
   const white=sm('#fffaf3',.45), colM=sm(col,.45), dark=sm(mixCol(col,'#3e2614',.35),.5);
   // ผนังหลัง + ฐาน
-  add(new THREE.Mesh(new THREE.BoxGeometry(BW,2.55,.08),colM),0,1.275,-.42,true);
-  add(new THREE.Mesh(new THREE.BoxGeometry(BW-.12,2.4,.02),white),0,1.3,-.375,false,false);
+  add(new THREE.Mesh(new THREE.BoxGeometry(BW,2.9,.08),colM),0,1.45,-.42,true);
+  add(new THREE.Mesh(new THREE.BoxGeometry(BW-.12,2.2,.02),white),0,1.2,-.375,false,false);
   add(new THREE.Mesh(new THREE.BoxGeometry(BW+.1,.08,BD+.12),dark),0,.04,.08,true);
   // เคาน์เตอร์ลายลูกกวาด
   const ctM=new THREE.MeshStandardMaterial({map:stripeTex(col,'#fffaf3',12),roughness:.45});
@@ -2646,21 +2656,21 @@ function buildBooth(cat,i){
   add(new THREE.Mesh(new THREE.BoxGeometry(BW+.02,.06,.52),M.teak),0,1.03,.38,true);
   // เสามุมลายเกลียว + หลังคาผ้าใบ
   const postM=new THREE.MeshStandardMaterial({map:stripeTex('#fffaf3',col,8,false,64,256),roughness:.4}); postM.map.wrapT=THREE.RepeatWrapping; postM.map.repeat.set(1,4);
-  for(const sx of [-1,1]) for(const z of [.62,-.38]) add(new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,2.85,12),postM),sx*(BW/2-.02),1.425,z);
+  for(const sx of [-1,1]) for(const z of [.62,-.38]) add(new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,2.6,12),postM),sx*(BW/2-.02),1.3,z);
   const awM=new THREE.MeshStandardMaterial({map:stripeTex(col,'#fffaf3',10),roughness:.6,side:THREE.DoubleSide});
-  const aw=add(new THREE.Mesh(new THREE.BoxGeometry(BW+.34,.04,BD+.35),awM),0,2.98,.14); aw.rotation.x=.2;
+  const aw=add(new THREE.Mesh(new THREE.BoxGeometry(BW+.34,.04,BD+.35),awM),0,2.72,.14); aw.rotation.x=.2;
   // ระบายหยัก
   const sc=new THREE.CircleGeometry(.1,14,Math.PI,Math.PI), nS=Math.round((BW+.34)/.2);
-  for(let k=0;k<nS;k++){ const m=new THREE.Mesh(sc,k%2?white:colM); m.material=k%2?white:colM; m.position.set(-(BW+.34)/2+.1+k*.2,2.86,.7); m.rotation.x=-.2; G.add(m); }
+  for(let k=0;k<nS;k++){ const m=new THREE.Mesh(sc,k%2?white:colM); m.material=k%2?white:colM; m.position.set(-(BW+.34)/2+.1+k*.2,2.6,.7); m.rotation.x=-.2; G.add(m); }
   // ป้ายไฟชื่อเกม + ดาวบนยอด
   const signMat=new THREE.MeshStandardMaterial({map:boothSign(cat,col),emissive:'#ffffff',emissiveMap:null,emissiveIntensity:.15,roughness:.35});
   signMat.emissiveMap=signMat.map;
   const sW=BW+.1, sH=sW/4;
-  add(new THREE.Mesh(new THREE.PlaneGeometry(sW,sH),signMat),0,3.32+sH/2,-.08,true,false);
-  add(new THREE.Mesh(new THREE.BoxGeometry(sW+.06,sH+.06,.05),dark),0,3.32+sH/2,-.11,false,false);
-  const star=add(new THREE.Mesh(new THREE.OctahedronGeometry(.13),new THREE.MeshStandardMaterial({color:'#f2c14e',emissive:'#f2a020',emissiveIntensity:.6,metalness:.5,roughness:.3})),0,3.5+sH,-.08,false,false); star.scale.y=1.4;
+  add(new THREE.Mesh(new THREE.PlaneGeometry(sW,sH),signMat),0,2.92+sH/2,-.36,true,false);
+  add(new THREE.Mesh(new THREE.BoxGeometry(sW+.06,sH+.06,.05),dark),0,2.92+sH/2,-.39,false,false);
+  const star=add(new THREE.Mesh(new THREE.OctahedronGeometry(.13),new THREE.MeshStandardMaterial({color:'#f2c14e',emissive:'#f2a020',emissiveIntensity:.6,metalness:.5,roughness:.3})),0,3.08+sH,-.36,false,false); star.scale.y=1.4;
   // โปสเตอร์ภาพเกม (ภาพเดียวกับการ์ดในพอร์ทัล) + หลอดไฟวิ่งรอบกรอบ
-  const pW=BW-.26, pH=Math.min(1.25,pW*.66), pY=1.98;
+  const pW=BW-.26, pH=Math.min(1.1,pW*.6), pY=1.82;
   const posterM=new THREE.MeshBasicMaterial({map:tex(512,340,(g,w,h)=>{ const gr=g.createLinearGradient(0,0,w,h); gr.addColorStop(0,mixCol(col,'#ffffff',.4)); gr.addColorStop(1,col); g.fillStyle=gr; g.fillRect(0,0,w,h);
     g.font='150px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(cat.emoji,w/2,h/2+8); }),toneMapped:false,color:'#dddddd'});
   const poster=add(new THREE.Mesh(new THREE.PlaneGeometry(pW,pH),posterM),0,pY,-.36,true,false);
@@ -3682,11 +3692,11 @@ function frame(){
     // เงยมากเท่าไร ถอยหลังมากเท่านั้น เพื่อให้เห็นโคมกลางห้องทั้งดวง
     const up=Math.max(0,pitch)/PITCH_MAX, back=up*2.1;
     if(viewMode==='iso'){   // v5 มุมมองผังจากมุมสูง (ไอโซเมตริก) — แตะง่ายบนมือถือ
-      const f=_isoF.set(-Math.sin(yaw),0,-Math.cos(yaw)), P=_isoP.copy(f).multiplyScalar(CAB_R*.8); P.y=1.15;
+      const f=_isoF.set(-Math.sin(yaw),0,-Math.cos(yaw)), P=_isoP.copy(f).multiplyScalar(CAB_R-(ROOF?.9:.5)); P.y=ROOF?1.5:1.45;
       camPosT.copy(P).addScaledVector(f,-ISO.D); camPosT.y=P.y+ISO.H;
       lookT.copy(P); look.lerp(lookT,Math.min(1,dt*5));
     } else {
-      const off=ROOF?CAB_R-4.9:0;   // ดาดฟ้า: เดินเลียบลานไปหน้าซุ้ม
+      const off=ROOF?CAB_R-5.3:0;   // ดาดฟ้า: เดินเลียบลานไปหน้าซุ้ม
       camPosT.set(Math.sin(yaw)*(back-off), EYE-up*.1, Math.cos(yaw)*(back-off));
       const cp=Math.cos(pitch), sp=Math.sin(pitch);
       lookT.set(camPos.x-Math.sin(yaw)*cp*3, camPos.y-.12*cp+sp*3+bob, camPos.z-Math.cos(yaw)*cp*3);
@@ -3747,13 +3757,13 @@ function frame(){
   requestAnimationFrame(frame);
 }
 let walkFov=58, isoFov=30, isoBlend=0;
-const ISO={D:9.2,H:8.6}, _isoF=new THREE.Vector3(), _isoP=new THREE.Vector3();
+const ISO={D:8.4,H:6.4}, _isoF=new THREE.Vector3(), _isoP=new THREE.Vector3();
 const isoHide=[];   // ของที่ซ่อนตอนมองจากมุมสูง (เพดาน โคม หลังคากระจก)
 let viewMode='walk'; try{ viewMode=localStorage.getItem('room-view')||((isSmall&&isTouch)?'iso':'walk'); }catch(e){ viewMode=(isSmall&&isTouch)?'iso':'walk'; }
 function resize(){
   camera.aspect=innerWidth/innerHeight;
   walkFov = camera.aspect<.8 ? 74 : camera.aspect<1.2 ? 66 : 58;
-  if(ROOF){ ISO.D=10.5; ISO.H=9.2; } const dist=Math.hypot(ISO.D,ISO.H), wh=ROOF?4.4:3.0;
+  if(ROOF){ ISO.D=10.5; ISO.H=7.2; } const dist=Math.hypot(ISO.D,ISO.H), wh=ROOF?4.6:3.0;
   const vh=Math.max(Math.atan(Math.tan(Math.atan(wh/dist))/camera.aspect), Math.atan((ROOF?2.6:2.15)/dist));
   isoFov = THREE.MathUtils.radToDeg(vh*2);
   camera.fov = THREE.MathUtils.lerp(walkFov,isoFov,isoBlend);
@@ -3779,7 +3789,7 @@ const gate=document.getElementById('gate'), enterBtn=document.getElementById('en
     if(!cats.length||!rooms.length) throw new Error('no data');
     paintFloorTexts();
     if(XMAS && FLOOR===1){ const xg=document.getElementById('xmGate'); if(xg) xg.style.display=''; }   // TTM-XMAS
-    if(ROOF) ROOM_R=11.2;
+    if(ROOF) ROOM_R=13;
     N=Math.max(6,rooms.length+3); STEP=Math.PI*2/N; CAB_R = ROOM_R*Math.cos(Math.PI/(N*2)) - (ROOF?.4:.56);
     if(ROOF){ buildRooftop(); rooms.forEach(buildBooth); } else { buildRoom(); rooms.forEach(buildCabinet); }
     loadCaseImages();
@@ -3815,7 +3825,7 @@ function enterRoom(){
   let hide=false; try{ hide=localStorage.getItem('room-guide-hide')==='1'; }catch(e){}
   if(HOP){ if(lift&&HOP_LIFT){ lift.open=1; lift.openT=1; setTimeout(()=>{ if(lift) lift.openT=0; },2200);   // v5: ก้าวออกจากลิฟต์แก้ว แล้วหันเข้าหาห้องแรก
       camPos.copy(lift.pos).addScaledVector(lift.dir,lift.D*.55); camPos.y=EYE; look.set(0,EYE-.1,0);
-      mode='focus'; focusKind='arrive'; camPosT.set(0,EYE,0).addScaledVector(new THREE.Vector3(0,0,-1),ROOF?CAB_R-4.9:0); lookT.set(0,EYE-.12,-(ROOF?CAB_R:3));
+      mode='focus'; focusKind='arrive'; camPosT.set(0,EYE,0).addScaledVector(new THREE.Vector3(0,0,-1),ROOF?CAB_R-5.3:0); lookT.set(0,EYE-.12,-(ROOF?CAB_R:3));
       setTimeout(()=>{ if(focusKind==='arrive'){ focusKind=''; mode='walk'; document.body.classList.remove('focus'); paintOpen(); } },1700); }
     setTimeout(()=>{ dock(); say('ถึงชั้น '+thaiNum(FLOOR)+' แล้วค่ะ | '+(BUILDING[FLOOR-1]||{}).name).catch(()=>{}); },1600); return; }
   if(FLOOR===1) setTimeout(()=>{ if(buddy && buddy.at!=='stand'){ buddy.at='stand'; if(hide){ faceAt(N-1); sfx.steps(3); } } },1200);   // ชั้นล่างสุด: น้องเดินออกมาต้อนรับเสมอ
