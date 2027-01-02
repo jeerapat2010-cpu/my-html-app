@@ -1,5 +1,5 @@
 # ดึงยอดเข้าใช้รายแอปจาก GA4 วันละครั้ง -> visits.json (ให้หน้า 27-PortalPulse.html อ่าน)
-# เชื่อม Google แบบไม่ใช้คีย์ (Workload Identity Federation): ตั้ง Variables GCP_WIF_PROVIDER, GCP_SA_EMAIL, GA_PROPERTY_ID
+# เชื่อม Google แบบไม่ใช้คีย์ (Workload Identity Federation) ค่าตั้งต้นใส่ไว้ในไฟล์แล้ว (ไม่ใช่ความลับ) เปลี่ยนได้ด้วย Variables GCP_WIF_PROVIDER, GCP_SA_EMAIL, GA_PROPERTY_ID
 # หรือแบบเดิมด้วย Secret GA_SA_KEY · ถ้ายังไม่ได้ตั้งอะไร งานจะข้ามไปเฉยๆ ไม่ error
 # ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ
 name: GA per-app visits
@@ -22,8 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GA_SA_KEY: ${{ secrets.GA_SA_KEY }}
-      GA_PROPERTY_ID: ${{ vars.GA_PROPERTY_ID }}
-      WIF: ${{ vars.GCP_WIF_PROVIDER }}
+      GA_PROPERTY_ID: ${{ vars.GA_PROPERTY_ID || '557339187' }}
+      WIF: ${{ vars.GCP_WIF_PROVIDER || 'projects/56687258641/locations/global/workloadIdentityPools/github/providers/my-html-app' }}
+      SA_EMAIL: ${{ vars.GCP_SA_EMAIL || 'ga-reader@project-27c1f92a-975c-43a0-831.iam.gserviceaccount.com' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -35,8 +36,8 @@ jobs:
         if: ${{ env.GA_SA_KEY == '' && env.WIF != '' }}
         uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_SA_EMAIL }}
+          workload_identity_provider: ${{ env.WIF }}
+          service_account: ${{ env.SA_EMAIL }}
 
       - if: ${{ env.GA_SA_KEY != '' || env.WIF != '' }}
         uses: actions/setup-python@v5
