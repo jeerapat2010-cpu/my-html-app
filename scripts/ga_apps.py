@@ -180,6 +180,28 @@ for lab, start, end in (('7', days[-7], None), ('30', days[-30], None), ('90', d
         if lab != 'p30': a['u' + lab] = a.get('u' + lab, 0) + int(u)
 nvr['apps'] = dict(nvr['apps'])
 
+# ---------- 2c) สรุปรายเดือน (ย้อนหลัง 6 เดือน) และแอปที่ดันยอดแต่ละวัน ----------
+m0 = yday.replace(day=1)
+for _ in range(5): m0 = (m0 - datetime.timedelta(days=1)).replace(day=1)
+mstart = m0.isoformat()
+monthly = {}
+for ym, u, nu, se, v, av in try_run('monthly totals', ['yearMonth'], ['activeUsers', 'newUsers', 'sessions', 'screenPageViews', 'averageSessionDuration'], mstart):
+    monthly[ym] = {'users': int(u), 'newUsers': int(nu), 'sessions': int(se), 'views': int(v), 'avgSec': round(av, 1), 'apps': {}, 'prov': {}}
+for ym, p, v, u in try_run('monthly apps', ['yearMonth', 'pagePath'], ['screenPageViews', 'activeUsers'], mstart):
+    k = key_of(p)
+    if ym in monthly and k:
+        a = monthly[ym]['apps'].setdefault(k, [0, 0]); a[0] += int(v); a[1] += int(u)
+for ym, c, r, u, v in try_run('monthly geo', ['yearMonth', 'country', 'region'], ['activeUsers', 'screenPageViews'], mstart):
+    if ym in monthly:
+        monthly[ym]['prov'][c + '|' + r] = [int(u), int(v)]
+for ym, m in monthly.items():
+    m['apps'] = sorted([[k, v[0], v[1]] for k, v in m['apps'].items()], key=lambda x: -x[1])[:20]
+    m['prov'] = sorted([[k, v[0], v[1]] for k, v in m['prov'].items()], key=lambda x: -x[1])[:15]
+day_top = []
+for i in range(90):
+    best = max(((k, s[i]) for k, s in series.items() if k != 'portal'), key=lambda x: x[1], default=(None, 0))
+    day_top.append([best[0], best[1]] if best[1] > 0 else None)
+
 # ---------- 2b) พื้นที่ที่เข้ามาดู (ประเทศ / จังหวัด / เมือง) + พิกัดจาก OpenStreetMap (เก็บแคชใน geo_cache.json) ----------
 geo = {}
 for n in (7, 30, 90):
@@ -244,7 +266,7 @@ out = {
     'other': other,
     'categories': [dict(id=c, name=cats.get(c, c), **v) for c, v in sorted(catsum.items(), key=lambda x: -x[1]['views30'])],
     'devices': devices, 'channels': channels, 'cities': cities, 'heat': heat,
-    'geo': geo, 'places': places, 'nvr': nvr,
+    'geo': geo, 'places': places, 'nvr': nvr, 'monthly': monthly, 'dayTop': day_top,
     'clickSources': [{'k': k, 'n': v} for k, v in sorted(click_src.items(), key=lambda x: -x[1])],
     'notes': notes,
 }

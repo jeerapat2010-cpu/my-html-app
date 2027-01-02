@@ -207,6 +207,31 @@ ol.steps code,.muted code{background:#eaf6d6}
 .mlLab{background:rgba(250,255,240,.94);border-color:#b5d98a;color:#2f5a1f}
 #ttmPortalBack,#ttmAppInfoBtn{background:linear-gradient(180deg,#fdfff6,#dcf0b6)!important;border-color:#a8cf72!important;color:#2a561c!important}
 #ttmAppInfoBox{background:linear-gradient(180deg,#fdfff8,#eaf6d8)!important;border-color:#c6dfae!important;color:#1f3517!important}
+
+/* ===== สรุปรายเดือน (พิมพ์ A4) และวันที่ยอดพุ่ง ===== */
+.spk{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:13px}
+.spk div{background:linear-gradient(180deg,#fffdf0,#fbf3c8);border:1px solid #ead78a;border-radius:12px;padding:5px 10px;box-shadow:inset 0 1px 0 #fff}
+#prtWrap{position:fixed;inset:0;z-index:2000;display:none;overflow:auto;background:rgba(20,45,12,.45);padding:14px}
+#prtWrap.on{display:block}
+.prtBar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:820px;margin:0 auto 10px;background:linear-gradient(180deg,#fbfff5,#e6f3d4);border:1px solid #c6dfae;border-radius:16px;padding:8px 12px;box-shadow:0 10px 24px -12px rgba(30,70,15,.5)}
+#prtSheet{max-width:794px;margin:0 auto;background:#fff;color:#1f3517;border-radius:6px;padding:34px 38px;box-shadow:0 20px 40px -16px rgba(0,0,0,.45);font-size:13px}
+#prtSheet h1{font-size:20px;margin:0;color:#24561a}#prtSheet h2{font-size:14.5px;margin:16px 0 6px;color:#2f6b1f;border-bottom:2px solid #c8ef6a;padding-bottom:3px}
+#prtSheet .sub{color:#5b7350;font-size:12px;margin-top:2px}
+#prtSheet .pk{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
+#prtSheet .pk div{border:1px solid #c6dfae;border-radius:10px;padding:7px 9px;background:#f7fcef}
+#prtSheet .pk b{display:block;font-size:18px;color:#24561a}#prtSheet .pk span{font-size:11px;color:#5b7350}#prtSheet .pk i{font-style:normal;font-size:11px}
+#prtSheet table{width:100%;border-collapse:collapse;font-size:12px}#prtSheet th,#prtSheet td{padding:4px 6px;border-bottom:1px solid #e2eed5;text-align:left}#prtSheet th{background:#eef7e0;color:#3d5a31;position:static}
+#prtSheet td.n,#prtSheet th.n{text-align:right}
+#prtSheet .two{display:grid;grid-template-columns:1.25fr 1fr;gap:14px}
+#prtSheet .ft{margin-top:16px;font-size:11px;color:#6b8060;border-top:1px solid #e2eed5;padding-top:6px}
+@media print{
+  body.printing>*:not(#prtWrap){display:none!important}
+  body.printing{background:#fff!important}body.printing::before{display:none}
+  body.printing #prtWrap{position:static;display:block;background:none;padding:0;overflow:visible}
+  body.printing .prtBar{display:none}
+  body.printing #prtSheet{box-shadow:none;max-width:none;padding:0;border-radius:0}
+  @page{size:A4;margin:14mm}
+}
 </style>
 </head>
 <body>
@@ -310,9 +335,10 @@ html.ppLock #ppGate{display:flex}
   <div class="row noprint" style="margin-bottom:10px">
     <span class="muted">ช่วงเวลา</span>
     <span class="seg" id="rangeSeg"><button class="btn sm" data-r="7">7 วัน</button><button class="btn sm on" data-r="30">30 วัน</button><button class="btn sm" data-r="90">90 วัน</button></span>
+      <button class="btn sm pri" id="btnPrint" type="button" style="margin-left:auto">🖨️ พิมพ์สรุปรายเดือน</button>
   </div>
   <div class="tiles" id="tiles"></div>
-  <div class="card"><h2>📆 ยอดเปิดดูและผู้ใช้รายวัน</h2><div class="chartbox"><canvas id="cDaily"></canvas></div></div>
+  <div class="card"><h2>📆 ยอดเปิดดูและผู้ใช้รายวัน</h2><div class="chartbox"><canvas id="cDaily"></canvas></div><div id="spikes" style="margin-top:8px"></div></div>
   <div class="grid2">
     <div class="card"><h2>🏆 แอปยอดนิยม 10 อันดับ</h2><div class="chartbox" style="height:340px"><canvas id="cTop"></canvas></div></div>
     <div class="card"><h2>🗂️ สัดส่วนตามหมวด</h2><div class="chartbox" style="height:340px"><canvas id="cCat"></canvas></div></div>
@@ -489,6 +515,12 @@ echo "GCP_SA_EMAIL     = $SA"</pre>
   </div>
 </section>
 </main>
+<!-- ===== สรุปรายเดือนสำหรับพิมพ์ ===== -->
+<div id="prtWrap" role="dialog" aria-modal="true" aria-label="สรุปรายเดือน">
+  <div class="prtBar noprint"><b>🖨️ สรุปรายเดือน</b><select id="prtMonth"></select><button class="btn sm pri" id="prtGo" type="button">พิมพ์ / บันทึก PDF</button><button class="btn sm" id="prtClose" type="button">ปิด</button></div>
+  <div id="prtSheet"></div>
+</div>
+
 
 <script>
 /* ===== Portal Pulse · ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ ===== */
@@ -503,7 +535,7 @@ echo "GCP_SA_EMAIL     = $SA"</pre>
   b.onclick=function(){try{if(on())localStorage.removeItem('ttmNoTrack');else localStorage.setItem('ttmNoTrack','1')}catch(e){alert('เบราว์เซอร์นี้บันทึกค่าไม่ได้')}draw();};
   draw();
 })();
-var APP_VER='v1.5', APP_UPDATED='2 ม.ค. 2570 เวลา 15:45 น.';
+var APP_VER='v1.6', APP_UPDATED='2 ม.ค. 2570 เวลา 15:55 น.';
 /* ลิงก์ฝัง Looker Studio ที่ใช้ถาวร (น้องมายด์ใส่ให้เมื่อพี่ส่งลิงก์มา) */
 var LOOKER_URL='';
 var CREDIT='ภก.จีรภัทร พลายงาม สสจ.สมุทรปราการ';
@@ -614,8 +646,10 @@ function renderOverview(){
   var dl=D.daily.slice(-RANGE);
   mkChart('cDaily',{type:'line',data:{labels:dl.map(function(d){return thDate(d.d,true)}),datasets:[
     {label:'ยอดเปิดดู',data:dl.map(function(d){return d.views}),borderColor:'#3f8a24',backgroundColor:'rgba(190,235,100,.30)',fill:true,tension:.3,pointRadius:RANGE>30?0:2},
-    {label:'ผู้ใช้',data:dl.map(function(d){return d.users}),borderColor:'#2e8a8a',backgroundColor:'rgba(46,138,138,.12)',fill:false,tension:.3,pointRadius:RANGE>30?0:2}]},
-    options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom'}},scales:{y:{beginAtZero:true,ticks:{precision:0}},x:{ticks:{maxTicksLimit:10}}}}});
+    {label:'ผู้ใช้',data:dl.map(function(d){return d.users}),borderColor:'#2e8a8a',backgroundColor:'rgba(46,138,138,.12)',fill:false,tension:.3,pointRadius:RANGE>30?0:2},
+    {label:'⭐ วันที่ยอดพุ่ง',data:spikeSeries(dl),showLine:false,pointStyle:'star',pointRadius:11,pointHoverRadius:13,borderColor:'#c99a12',backgroundColor:'#ffd84d',borderWidth:2}]},
+    options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom'},tooltip:{callbacks:{afterBody:function(it){var i=it[0].dataIndex,x=spikeInfo(dl[i]);return x?['⭐ ยอดพุ่ง · แอปที่ดันยอด: '+x.name+' ('+fmt(x.v)+' ครั้ง)']:[]}}}},scales:{y:{beginAtZero:true,ticks:{precision:0}},x:{ticks:{maxTicksLimit:10}}}}});
+  renderSpikes(dl);
   var k=sumKey(RANGE),top=D.apps.slice().sort(function(a,b){return b[k]-a[k]}).filter(function(a){return a[k]>0}).slice(0,10);
   mkChart('cTop',{type:'bar',data:{labels:top.map(function(a){return a.name.length>28?a.name.slice(0,27)+'…':a.name}),datasets:[{label:'ยอดเปิดดู '+RANGE+' วัน',data:top.map(function(a){return a[k]}),backgroundColor:top.map(function(a,i){return PAL[i%PAL.length]}),borderRadius:8}]},
     options:{indexAxis:'y',maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}}},onClick:function(e,el){if(el[0])window.open(top[el[0].index].file,'_blank')}}});
@@ -755,6 +789,44 @@ function geoFill(A){var m=GEO.m,list=(GEO.l==='prov'?A.prov:A.city).filter(funct
   list.slice(0,8).forEach(function(x){var el=document.createElement('div');el.className='mlLab';el.textContent=x.name+' · '+fmt(x[m]);GLAB.push(new maplibregl.Marker({element:el,anchor:'bottom',offset:[0,-6]}).setLngLat([x.ll[1],x.ll[0]]).addTo(GMAP))})}
 function segBind(id,key,attr,num){document.querySelectorAll('#'+id+' button').forEach(function(b){b.onclick=function(){GEO[key]=num?+b.dataset[attr]:b.dataset[attr];document.querySelectorAll('#'+id+' button').forEach(function(x){x.classList.toggle('on',x===b)});renderGeo()}})}
 segBind('geoRange','r','r',true);$('geoSort').onchange=function(){GEO.s=this.value;GEO.d=1;$('geoDir').textContent=(GEO.s==='name'||GEO.s==='reg')?'⬇️ ก-ฮ / ตามลำดับ':'⬇️ มากไปน้อย';renderGeo()};$('geoDir').onclick=function(){GEO.d=-GEO.d;var az=GEO.s==='name'||GEO.s==='reg';this.textContent=GEO.d>0?(az?'⬇️ ก-ฮ / ตามลำดับ':'⬇️ มากไปน้อย'):(az?'⬆️ ฮ-ก / ย้อนลำดับ':'⬆️ น้อยไปมาก');renderGeo()};segBind('geoMet','m','m');segBind('geoLvl','l','l');
+/* ===== วันที่ยอดพุ่ง (แอปที่ดันยอด) ===== */
+function appByPath(p){var a=((D_ALL||D).apps||[]).filter(function(x){return x.path===p})[0];return a?a.name:(p||'').replace(/^.*\//,'')}
+function spikeDays(dl){var v=dl.map(function(d){return d.views}),n=v.length;if(n<5)return{};var m=v.reduce(function(a,b){return a+b},0)/n,sd=Math.sqrt(v.reduce(function(a,b){return a+(b-m)*(b-m)},0)/n);
+  var c=dl.map(function(d,i){return{i:i,d:d.d,v:d.views}}).filter(function(x){return x.v>=Math.max(15,m+1.3*sd)}).sort(function(a,b){return b.v-a.v}).slice(0,5);var o={};c.forEach(function(x){o[x.d]=x});return o}
+function spikeInfo(day){if(!day||!D_ALL||!D_ALL.dayTop)return null;var S=spikeDays(D.daily.slice(-RANGE));if(!S[day.d])return null;var ix=(D_ALL.daily||[]).map(function(x){return x.d}).indexOf(day.d),t=ix>-1?D_ALL.dayTop[ix]:null;return t?{name:appByPath(t[0]),v:t[1],file:(t[0]||'').replace('/my-html-app/','')}:{name:'—',v:0}}
+function spikeSeries(dl){var S=spikeDays(dl);return dl.map(function(d){return S[d.d]?d.views:null})}
+function renderSpikes(dl){var S=spikeDays(dl),ks=Object.keys(S).sort();if(!ks.length||!D_ALL||!D_ALL.dayTop){$('spikes').innerHTML='';return}
+  $('spikes').innerHTML='<div class="muted" style="font-size:12.5px;margin-bottom:5px">⭐ วันที่ยอดพุ่งในช่วงนี้ และแอปที่ดันยอดมากสุดของวันนั้น'+(NVSEG!=='all'?' (แอปที่ดันยอดนับจากทุกคน)':'')+'</div><div class="spk">'+ks.map(function(k){var x=spikeInfo(dl[S[k].i]);return'<div><b>'+thDate(k,true)+'</b> · '+fmt(S[k].v)+' ครั้ง'+(x&&x.v?' · <a href="'+esc(x.file)+'" target="_blank" rel="noopener">'+esc(x.name)+'</a> '+fmt(x.v)+' ครั้ง':'')+'</div>'}).join('')+'</div>'}
+
+/* ===== สรุปรายเดือนสำหรับพิมพ์ ===== */
+var TH_MF=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+function ymName(ym){return TH_MF[+ym.slice(4)-1]+' '+(+ym.slice(0,4)+543)}
+function openPrint(){var M=(D_ALL&&D_ALL.monthly)||{},ks=Object.keys(M).sort().reverse();if(!ks.length){alert('ยังไม่มีข้อมูลรายเดือน จะมีหลังรอบดึงข้อมูลถัดไป');return}
+  var now=new Date(),cur=now.getFullYear()+String(now.getMonth()+1).padStart(2,'0'),def=ks.filter(function(k){return k<cur})[0]||ks[0];
+  $('prtMonth').innerHTML=ks.map(function(k){return'<option value="'+k+'"'+(k===def?' selected':'')+'>'+ymName(k)+(k>=cur?' (ยังไม่ครบเดือน)':'')+'</option>'}).join('');
+  drawPrint(def);$('prtWrap').classList.add('on');document.body.style.overflow='hidden'}
+function closePrint(){$('prtWrap').classList.remove('on');document.body.style.overflow=''}
+function chgTxt(a,b){if(b==null||!b)return'';var c=(a-b)/b;return' <i style="color:'+(c>=0?'#2f7a1e':'#b5483a')+'">'+(c>=0?'▲':'▼')+Math.abs(Math.round(c*100))+'%</i>'}
+function drawPrint(ym){var M=D_ALL.monthly,m=M[ym],ks=Object.keys(M).sort(),pv=M[ks[ks.indexOf(ym)-1]]||null;
+  var avg=m.avgSec!=null?(Math.floor(m.avgSec/60)+':'+String(Math.round(m.avgSec%60)).padStart(2,'0')):'—';
+  var days=(D_ALL.daily||[]).filter(function(d){return d.d.replace(/-/g,'').slice(0,6)===ym});
+  var svg='';if(days.length){var mx=Math.max.apply(null,days.map(function(d){return d.views}).concat([1])),W=700,H=120,bw=W/days.length;
+    svg='<svg viewBox="0 0 '+W+' '+(H+18)+'" width="100%" role="img" aria-label="ยอดเปิดดูรายวัน">'+days.map(function(d,i){var h=Math.max(1,d.views/mx*H);return'<rect x="'+(i*bw+1.5)+'" y="'+(H-h)+'" width="'+Math.max(2,bw-3)+'" height="'+h+'" rx="2" fill="#6fb52e"><title>'+thDate(d.d,true)+' '+d.views+' ครั้ง</title></rect>'+((i%5===0||i===days.length-1)?'<text x="'+(i*bw+bw/2)+'" y="'+(H+13)+'" font-size="9" text-anchor="middle" fill="#5b7350">'+(+d.d.slice(8))+'</text>':'')}).join('')+'</svg>'}
+  var apps=(m.apps||[]).filter(function(a){return a[0]!=='portal'}).slice(0,10),portal=(m.apps||[]).filter(function(a){return a[0]==='portal'})[0];
+  var catOf={};((D_ALL.apps)||[]).forEach(function(a){catOf[a.path]=a.cat});
+  var prov=(m.prov||[]).slice(0,10).map(function(p){var c=p[0].split('|')[0],r=p[0].split('|').slice(1).join('|'),inf=provInfo(c,r);return{name:inf.th+(c!=='Thailand'&&c!=='(not set)'?' ('+(CTRY[c]||c)+')':''),reg:inf.reg,u:p[1],v:p[2]}});
+  var h='<h1>สรุปการเข้าใช้ TTM Digital Portal · เดือน'+ymName(ym)+'</h1><div class="sub">หอข้อมูลงานแพทย์แผนไทยและแพทย์ทางเลือก สสจ.สมุทรปราการ · ข้อมูลจาก Google Analytics 4 · ดึงเมื่อ '+esc(thDT(D_ALL.generated))+'</div>'+
+    '<div class="pk"><div><b>'+fmt(m.users)+chgTxt(m.users,pv&&pv.users)+'</b><span>ผู้ใช้</span></div><div><b>'+fmt(m.newUsers)+chgTxt(m.newUsers,pv&&pv.newUsers)+'</b><span>ผู้ใช้ใหม่</span></div><div><b>'+fmt(m.sessions)+chgTxt(m.sessions,pv&&pv.sessions)+'</b><span>เซสชัน</span></div><div><b>'+fmt(m.views)+chgTxt(m.views,pv&&pv.views)+'</b><span>ยอดเปิดดู</span></div><div><b>'+avg+'</b><span>เวลาเฉลี่ย/เซสชัน</span></div></div>'+
+    (pv?'<div class="sub" style="margin-top:4px">▲▼ เทียบกับเดือน'+ymName(ks[ks.indexOf(ym)-1])+'</div>':'')+
+    (svg?'<h2>ยอดเปิดดูรายวัน</h2>'+svg:'')+
+    '<div class="two"><div><h2>10 แอปที่เปิดมากที่สุด</h2><table><thead><tr><th>#</th><th>แอป</th><th class="n">เปิดดู</th><th class="n">ผู้ใช้</th></tr></thead><tbody>'+(apps.length?apps.map(function(a,i){return'<tr><td>'+(i+1)+'</td><td>'+esc(appByPath(a[0]))+'<div style="font-size:10.5px;color:#7d9470">'+esc(catName(catOf[a[0]]||''))+'</div></td><td class="n">'+fmt(a[1])+'</td><td class="n">'+fmt(a[2])+'</td></tr>'}).join(''):'<tr><td colspan="4">ยังไม่มีข้อมูล</td></tr>')+'</tbody></table>'+(portal?'<div class="sub" style="margin-top:4px">หน้าพอร์ทัล (หน้ารวมแอป) เปิด '+fmt(portal[1])+' ครั้ง</div>':'')+'</div>'+
+    '<div><h2>10 จังหวัดที่เข้ามามากที่สุด</h2><table><thead><tr><th>#</th><th>จังหวัด</th><th>ภาค</th><th class="n">ผู้ใช้</th></tr></thead><tbody>'+(prov.length?prov.map(function(p,i){return'<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'</td><td>'+esc(p.reg)+'</td><td class="n">'+fmt(p.u)+'</td></tr>'}).join(''):'<tr><td colspan="4">ยังไม่มีข้อมูล</td></tr>')+'</tbody></table></div></div>'+
+    '<div class="ft">ตัวเลขนับจากเบราว์เซอร์ที่เปิดหน้าเว็บ ไม่ใช่จำนวนคนจริง · ไม่รวมเครื่องที่ตั้ง "ไม่นับเครื่องนี้" · ตำแหน่งจังหวัดเดาจากเครือข่ายอินเทอร์เน็ต<br>จัดทำโดย '+CREDIT+' · Portal Pulse '+APP_VER+' · พิมพ์เมื่อ '+esc(thDT(new Date().toISOString()))+'</div>';
+  $('prtSheet').innerHTML=h}
+$('btnPrint').onclick=function(){if(!D_ALL){alert('ยังไม่มีข้อมูล');return}openPrint()};
+$('prtClose').onclick=closePrint;$('prtMonth').onchange=function(){drawPrint(this.value)};
+$('prtGo').onclick=function(){document.body.classList.add('printing');setTimeout(function(){window.print()},50)};
+window.addEventListener('afterprint',function(){document.body.classList.remove('printing')});
 var start=(location.hash||'').slice(1);if(start&&$('p-'+start))go(start);
 load();
 </script>
