@@ -471,7 +471,7 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
 
 <script>
 'use strict';
-var APP_VER='1.19', APP_UPD='2 ม.ค. 2570 เวลา 17:12 น.';
+var APP_VER='1.19.1', APP_UPD='2 ม.ค. 2570 เวลา 17:20 น.';
 var EMBED=document.documentElement.classList.contains('embed-map');
 document.querySelectorAll('.js-ver').forEach(function(e){e.textContent=APP_VER});
 document.querySelectorAll('.js-upd').forEach(function(e){e.textContent=APP_UPD});
@@ -715,6 +715,7 @@ function renderChart(){
   var line=function(y,c,l){return {label:l,data:[{x:t0,y:y},{x:t1,y:y}],borderColor:c,borderWidth:1.5,borderDash:[6,4],pointRadius:0,fill:false}};
   /* ไล่เฉดตามระดับเสี่ยง: ต่ำกว่าเฝ้าระวัง = ฟ้า Aqua · เฝ้าระวัง = ส้ม · เสี่ยงสูง = ส้มแดง · ถึงระดับน้ำขึ้นถนน = แดงเข้ม */
   var riskGrad=function(c,fill){ var ch=c.chart, ca=ch.chartArea, y=ch.scales&&ch.scales.y; if(!ca||!y) return fill?'rgba(79,163,165,.35)':'#2b7477';
+    if(!(ca.bottom-ca.top>0)) return fill?'rgba(79,163,165,.35)':'#2b7477';
     var g=ch.ctx.createLinearGradient(0,ca.bottom,0,ca.top), H=ca.bottom-ca.top, f=function(v){ return clamp((ca.bottom-y.getPixelForValue(v))/H,0,1); };
     var A=fill?[.10,.45,.55,.62,.7]:[1,1,1,1,1], st=[[0,'79,163,165',A[0]],[f(TH(CUR).watch-0.12),'79,163,165',A[1]],[f(TH(CUR).watch),'245,160,58',A[2]],[f(TH(CUR).high),'236,106,44',A[3]],[f(floodOf(CUR)),'201,40,40',A[4]],[1,'150,20,40',A[4]]];
     st.sort(function(p,q){return p[0]-q[0]}).forEach(function(p){ g.addColorStop(p[0],'rgba('+p[1]+','+p[2]+')'); }); return g; };
@@ -1321,13 +1322,13 @@ async function shareReport(){ var s=spotById($('rpSpot').value)||CUR, now=Date.n
 function bindExtra(){ $('bReport').onclick=function(){quickReport('road')}; $('bReportPeak').onclick=function(){quickReport('peak')}; $('bShare').onclick=shareReport;
   $('rpSpot').onchange=function(){ var s=spotById(this.value); if(s&&s!==CUR){ CUR=s; CFG.spot=s.id; lsSet('tidewatch.cfg',CFG); renderAll(); } }; }
 
-function renderAll(){ renderLog(); renderSpots(); renderHero(); renderRoute(); renderReport(); renderChart(); renderTable(); renderCal(); updateMap(); checkNotify(); embedPost(); }
+function renderAll(){ if(EMBED){ renderLog(); updateMap(); embedPost(); return; } /* โหมดฝังแสดงแค่แผนที่ ไม่ต้องวาดส่วนที่ซ่อน (กราฟในกล่องที่ซ่อนทำให้สคริปต์หยุด) */ renderLog(); renderSpots(); renderHero(); renderRoute(); renderReport(); renderChart(); renderTable(); renderCal(); updateMap(); checkNotify(); embedPost(); }
 /* โหมดฝัง: บอกความสูงและจุดที่เลือกให้แอปแม่ และรับคำสั่งเปลี่ยนจุดจากแอปแม่ (เว็บเดียวกันเท่านั้น) */
 function embedPost(){ if(!EMBED||window.parent===window) return; try{ window.parent.postMessage({twEmbed:'state',spot:CUR.id,h:Math.ceil(document.documentElement.scrollHeight)},location.origin); }catch(e){} }
 if(EMBED){ window.addEventListener('message',function(e){ if(e.origin!==location.origin||!e.data||e.data.twEmbed!=='spot') return; var s=spotById(e.data.id); if(s&&s!==CUR){ CUR=s; renderAll(); flyTo(s); } });
   try{ new ResizeObserver(embedPost).observe(document.body); }catch(e){} window.addEventListener('load',embedPost); }
 bind(); bindExtra(); bindTV(); renderAll(); initMap(); loadTides().then(function(ok){ if(ok) renderAll(); loadLive(); });
-setInterval(function(){ renderHero(); renderRoute(); checkNotify(); },60000);
+setInterval(function(){ if(EMBED){ updateMap(); return; } renderHero(); renderRoute(); checkNotify(); },60000);
 setInterval(function(){ loadTides().then(loadLive); },30*60000);
 </script>
 </body>
