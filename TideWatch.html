@@ -9,6 +9,7 @@
   if (location.hostname !== 'jeerapat2010-cpu.github.io' ||
       !location.pathname.startsWith('/my-html-app/')) return;
   if (window.__ttmGA4AppInstalled) return;
+  if (/[?&]embed=/.test(location.search)) return; /* โหมดฝังในแอปอื่น (เช่น น้องมายด์เฝ้าภัย) ไม่นับเป็นการเปิดแอปนี้ */
   window.__ttmGA4AppInstalled = true;
   try { if (localStorage.getItem('ttmNoTrack') === '1') window['ga-disable-G-DT9E54XRZZ'] = true; } catch (_) {}
   window.dataLayer = window.dataLayer || [];
@@ -41,6 +42,7 @@
 })();
 </script>
 <!-- TTM-GA4-APP END -->
+<script>if(/[?&]embed=map/.test(location.search))document.documentElement.classList.add("embed-map");</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>น้องมายด์เฝ้าน้ำหนุน ปากน้ำ–พระสมุทรเจดีย์ · เตือนน้ำทะเลหนุนริมเจ้าพระยา | สสจ.สมุทรปราการ</title>
 <meta name="description" content="เฝ้าระวังและเตือนน้ำทะเลหนุนริมแม่น้ำเจ้าพระยา ตลาดหัวเกาะ ตลาดวิบูลย์ศรี ตลาดปากน้ำ ถึงศาลากลางจังหวัดสมุทรปราการ และฝั่งพระสมุทรเจดีย์ ท่าเรือ องค์พระสมุทรเจดีย์ ถนนสุขสวัสดิ์ และคลองด่าน ถนนสุขุมวิท อำเภอบางบ่อ จากตารางทำนายของกรมอุทกศาสตร์ กองทัพเรือ ปรับด้วยลม ความกดอากาศ และน้ำเหนือ">
@@ -199,6 +201,13 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
 .src-line{margin-top:10px;font-size:12.5px;line-height:1.6;color:#2f5a5e;background:rgba(251,250,247,.86);border:1px solid rgba(255,255,255,.9);border-radius:12px;padding:8px 12px}
 .ended{display:none;margin-top:10px;background:#fff4e5;border:1px solid #f0c98a;border-radius:12px;padding:8px 12px;font-size:13px;color:#7a4a05}
 @media print{.waves,header.top,aside.menu,.maptools{display:none}}
+/* v1.19 โหมดฝังแผนที่ (?embed=map) ให้แอปน้องมายด์เฝ้าภัยใช้แผนที่ 3 มิติตัวเดียวกัน */
+.embed-map body{background:transparent;min-height:0}
+.embed-map .waves,.embed-map header.top,.embed-map aside.menu,.embed-map .scrim,.embed-map footer,.embed-map #secAI,.embed-map #secMap>h2{display:none!important}
+.embed-map .wrap{padding:0;max-width:none}
+.embed-map .wrap>*:not(.grid2){display:none!important}
+.embed-map .grid2{display:block}
+.embed-map #secMap{margin:0;padding:0;border:0;box-shadow:none;background:transparent}
 </style>
 </head>
 <body>
@@ -462,7 +471,8 @@ footer.cr{font-size:12.5px;color:var(--ink2);text-align:center;margin-top:18px;l
 
 <script>
 'use strict';
-var APP_VER='1.18', APP_UPD='26 ธ.ค. 2569 เวลา 18:54 น.';
+var APP_VER='1.19', APP_UPD='2 ม.ค. 2570 เวลา 17:12 น.';
+var EMBED=document.documentElement.classList.contains('embed-map');
 document.querySelectorAll('.js-ver').forEach(function(e){e.textContent=APP_VER});
 document.querySelectorAll('.js-upd').forEach(function(e){e.textContent=APP_UPD});
 var $=function(id){return document.getElementById(id)};
@@ -594,6 +604,7 @@ var CFG=Object.assign({},DEF,lsGet('tidewatch.cfg',{}));
 var LOGS=lsGet('tidewatch.logs',[]);
 function spotById(id){for(var i=0;i<SPOTS.length;i++)if(SPOTS[i].id===id)return SPOTS[i];return SPOTS[2]}
 var CUR=spotById(CFG.spot);
+if(EMBED){ var _sp=(location.search.match(/[?&]spot=([a-z_]+)/)||[])[1]; if(_sp) CUR=spotById(_sp); }
 
 /* ===== 4) ตัวปรับตามสภาพอากาศ (ดึงสดจาก Open-Meteo) ===== */
 var WX=null, RIVER=null, MARINE=null;
@@ -1237,7 +1248,7 @@ async function askClaude(){
 
 /* ===== 10) แจ้งเตือนบนเครื่องขณะเปิดแอป ===== */
 var notified=lsGet('tidewatch.notified',{});
-function checkNotify(){ if(!('Notification' in window)||Notification.permission!=='granted')return;
+function checkNotify(){ if(EMBED||!('Notification' in window)||Notification.permission!=='granted')return;
   var now=Date.now(), aw=avoidWindows(now,now+3*HRS,CUR);
   aw.forEach(function(w){ var k=CUR.id+'-'+w.peak; if(!notified[k]&&w.s-now<=60*60000){ notified[k]=1; lsSet('tidewatch.notified',notified);
     try{ new Notification('🌊 น้ำทะเลหนุน '+CUR.name,{body:'ควรเลี่ยงขับรถริมน้ำ '+fmtT(w.s)+'–'+fmtT(w.e)+' น. ยอดน้ำราว '+fmtT(w.peak)+' น.'}); }catch(e){} } }); }
@@ -1257,7 +1268,7 @@ function bind(){
   $('bSat').onclick=function(){ if(!map)return; sat=!sat; this.classList.toggle('on',sat); setStyle(); };
   $('bOrbit').onclick=function(){ orbit(!orbitH); };
   $('bFit').onclick=function(){ if(map) map.flyTo({center:[100.5885,13.5945],zoom:14.6,pitch:d3?60:0,bearing:-28,duration:1400}); };
-  $('bKd').onclick=function(){ var k=spotById('kd_market'); CUR=k; CFG.spot=k.id; lsSet('tidewatch.cfg',CFG); renderAll(); flyTo(k); };
+  $('bKd').onclick=function(){ var k=spotById('kd_market'); CUR=k; if(!EMBED){ CFG.spot=k.id; lsSet('tidewatch.cfg',CFG); } renderAll(); flyTo(k); };
   $('bStation').onclick=function(){ if(map) map.flyTo({center:[100.588,13.567],zoom:12.6,pitch:d3?50:0,bearing:-10,duration:1600}); };
   $('bW7').onclick=function(){ WSPAN=7; this.classList.add('on'); $('bW1').classList.remove('on'); renderChart(); };
   $('bW1').onclick=function(){ WSPAN=2; this.classList.add('on'); $('bW7').classList.remove('on'); renderChart(); };
@@ -1310,7 +1321,11 @@ async function shareReport(){ var s=spotById($('rpSpot').value)||CUR, now=Date.n
 function bindExtra(){ $('bReport').onclick=function(){quickReport('road')}; $('bReportPeak').onclick=function(){quickReport('peak')}; $('bShare').onclick=shareReport;
   $('rpSpot').onchange=function(){ var s=spotById(this.value); if(s&&s!==CUR){ CUR=s; CFG.spot=s.id; lsSet('tidewatch.cfg',CFG); renderAll(); } }; }
 
-function renderAll(){ renderLog(); renderSpots(); renderHero(); renderRoute(); renderReport(); renderChart(); renderTable(); renderCal(); updateMap(); checkNotify(); }
+function renderAll(){ renderLog(); renderSpots(); renderHero(); renderRoute(); renderReport(); renderChart(); renderTable(); renderCal(); updateMap(); checkNotify(); embedPost(); }
+/* โหมดฝัง: บอกความสูงและจุดที่เลือกให้แอปแม่ และรับคำสั่งเปลี่ยนจุดจากแอปแม่ (เว็บเดียวกันเท่านั้น) */
+function embedPost(){ if(!EMBED||window.parent===window) return; try{ window.parent.postMessage({twEmbed:'state',spot:CUR.id,h:Math.ceil(document.documentElement.scrollHeight)},location.origin); }catch(e){} }
+if(EMBED){ window.addEventListener('message',function(e){ if(e.origin!==location.origin||!e.data||e.data.twEmbed!=='spot') return; var s=spotById(e.data.id); if(s&&s!==CUR){ CUR=s; renderAll(); flyTo(s); } });
+  try{ new ResizeObserver(embedPost).observe(document.body); }catch(e){} window.addEventListener('load',embedPost); }
 bind(); bindExtra(); bindTV(); renderAll(); initMap(); loadTides().then(function(ok){ if(ok) renderAll(); loadLive(); });
 setInterval(function(){ renderHero(); renderRoute(); checkNotify(); },60000);
 setInterval(function(){ loadTides().then(loadLive); },30*60000);
